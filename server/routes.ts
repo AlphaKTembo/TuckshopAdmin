@@ -1743,8 +1743,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { page = 1, limit = 20, shopId, branchId, category, startDate, endDate } = req.query;
       
-      // For shop owners, restrict to their shops
-      if (req.user?.role === 'shop_owner') {
+      // For business owners, restrict to their shops
+      if (req.user?.role === 'business_owner') {
         const userShops = await storage.getShopsByOwner(req.user.userId);
         const validShopId = userShops.find(shop => shop.id === shopId)?.id || userShops[0]?.id;
         
@@ -1792,8 +1792,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const expenseData = insertExpenseSchema.parse(req.body);
       
-      // For shop owners, ensure they can only create expenses for their shops
-      if (req.user?.role === 'shop_owner') {
+      // For business owners, ensure they can only create expenses for their shops
+      if (req.user?.role === 'business_owner') {
         const userShops = await storage.getShopsByOwner(req.user.userId);
         const hasAccess = userShops.some(shop => shop.id === expenseData.shopId);
         
@@ -1825,8 +1825,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Expense not found" });
       }
       
-      // For shop owners, ensure they can only edit their shop expenses
-      if (req.user?.role === 'shop_owner') {
+      // For business owners, ensure they can only edit their shop expenses
+      if (req.user?.role === 'business_owner') {
         const userShops = await storage.getShopsByOwner(req.user.userId);
         const hasAccess = userShops.some(shop => shop.id === existingExpense.shopId);
         
@@ -1853,8 +1853,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Expense not found" });
       }
       
-      // For shop owners, ensure they can only delete their shop expenses
-      if (req.user?.role === 'shop_owner') {
+      // For business owners, ensure they can only delete their shop expenses
+      if (req.user?.role === 'business_owner') {
         const userShops = await storage.getShopsByOwner(req.user.userId);
         const hasAccess = userShops.some(shop => shop.id === existingExpense.shopId);
         
@@ -1876,9 +1876,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { shopId, period = 'month' } = req.query;
       
-      // For shop owners, restrict to their shops
+      // For business owners, restrict to their shops
       let targetShopId = shopId as string;
-      if (req.user?.role === 'shop_owner') {
+      if (req.user?.role === 'business_owner') {
         const userShops = await storage.getShopsByOwner(req.user.userId);
         targetShopId = userShops[0]?.id;
         
