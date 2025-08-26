@@ -85,7 +85,7 @@ export default function Branches() {
 
   // Create branch mutation
   const createMutation = useMutation({
-    mutationFn: (data: Partial<Branch>) => apiRequest("/api/branches", "POST", data),
+    mutationFn: (data: Partial<Branch>) => apiRequest("POST", "/api/branches", data),
     onSuccess: (response: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/branches"] });
       queryClient.invalidateQueries({ queryKey: ["/api/branches/analytics/summary"] });
@@ -126,7 +126,7 @@ export default function Branches() {
   // Update branch mutation
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<Branch> }) => 
-      apiRequest(`/api/branches/${id}`, "PUT", data),
+      apiRequest("PUT", `/api/branches/${id}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/branches"] });
       queryClient.invalidateQueries({ queryKey: ["/api/branches/analytics/summary"] });
@@ -148,7 +148,7 @@ export default function Branches() {
 
   // Delete branch mutation
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => apiRequest(`/api/branches/${id}`, "DELETE"),
+    mutationFn: (id: string) => apiRequest("DELETE", `/api/branches/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/branches"] });
       queryClient.invalidateQueries({ queryKey: ["/api/branches/analytics/summary"] });
