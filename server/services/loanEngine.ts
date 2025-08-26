@@ -69,6 +69,94 @@ class LoanEngine {
     };
   }
 
+  async assessLoanEligibility(shopId: string) {
+    try {
+      const riskAssessment = await this.assessRisk(shopId);
+      const shop = await storage.getShop(shopId);
+      if (!shop) {
+        throw new Error('Shop not found');
+      }
+
+      // Get transaction data for sales analysis
+      const { transactions } = await storage.getShopTransactions(shopId, 1, 1000);
+      const completedTransactions = transactions.filter(t => t.status === 'completed');
+      
+      // Calculate sales metrics
+      const totalSales = completedTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
+      const monthlyAverage = totalSales / 6; // Assuming 6 months of data
+      
+      // Calculate consistency (coefficient of variation)
+      const monthlySales = [];
+      for (let i = 0; i < 6; i++) {
+        const monthStart = new Date();
+        monthStart.setMonth(monthStart.getMonth() - i);
+        monthStart.setDate(1);
+        
+        const monthEnd = new Date(monthStart);
+        monthEnd.setMonth(monthEnd.getMonth() + 1);
+        
+        const monthSales = completedTransactions
+          .filter(t => {
+            const date = new Date(t.createdAt);
+            return date >= monthStart && date < monthEnd;
+          })
+          .reduce((sum, t) => sum + Number(t.amount), 0);
+        
+        monthlySales.push(monthSales);
+      }
+      
+      const avgMonthlySales = monthlySales.reduce((a, b) => a + b, 0) / monthlySales.length;
+      const variance = monthlySales.reduce((sum, sales) => sum + Math.pow(sales - avgMonthlySales, 2), 0) / monthlySales.length;
+      const stdDev = Math.sqrt(variance);
+      const consistency = avgMonthlySales > 0 ? Math.max(0, 100 - (stdDev / avgMonthlySales * 100)) : 0;
+      
+      // Calculate growth trend
+      const recentSales = monthlySales.slice(0, 3).reduce((a, b) => a + b, 0) / 3;
+      const olderSales = monthlySales.slice(3, 6).reduce((a, b) => a + b, 0) / 3;
+      const growthTrend = olderSales > 0 ? ((recentSales - olderSales) / olderSales) * 100 : 0;
+
+      // Determine eligibility
+      const isEligible = riskAssessment.score >= 60 && totalSales >= 1000; // Minimum requirements
+      
+      // Calculate max loan amount (based on monthly sales)
+      const maxAmount = Math.min(monthlyAverage * 3, 50000); // Max 3x monthly sales or $50k
+      
+      // Interest rate based on risk score
+      const interestRate = Math.max(5, Math.min(25, 30 - (riskAssessment.score / 4)));
+
+      return {
+        isEligible,
+        maxAmount: maxAmount.toString(),
+        interestRate: Math.round(interestRate * 100) / 100,
+        riskScore: riskAssessment.score,
+        reason: isEligible 
+          ? `Based on your sales performance and ${riskAssessment.score}/100 risk score, you qualify for business financing.`
+          : riskAssessment.score < 60 
+            ? `Your current risk score of ${riskAssessment.score}/100 needs improvement. Focus on consistent sales and payment history.`
+            : 'Insufficient sales history. Build your transaction volume to qualify for loans.',
+        salesHistory: {
+          averageMonthlySales: monthlyAverage.toString(),
+          salesConsistency: Math.round(consistency),
+          growthTrend: Math.round(growthTrend * 100) / 100
+        }
+      };
+    } catch (error) {
+      // Return a default response if assessment fails
+      return {
+        isEligible: false,
+        maxAmount: "0",
+        interestRate: 0,
+        riskScore: 0,
+        reason: "Unable to assess loan eligibility at this time. Please ensure you have sufficient sales history.",
+        salesHistory: {
+          averageMonthlySales: "0",
+          salesConsistency: 0,
+          growthTrend: 0
+        }
+      };
+    }
+  }
+
   private calculateSalesHistoryScore(transactions: any[]): number {
     if (transactions.length === 0) return 0;
 

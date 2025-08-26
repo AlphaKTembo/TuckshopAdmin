@@ -216,6 +216,86 @@ export default function Loans() {
         />
         
         <div className="flex-1 overflow-y-auto p-6">
+          {/* Loan Application Section for Shop Owners */}
+          {user?.role === 'shop_owner' && (
+            <div className="mb-8">
+              {loanEligibility?.isEligible ? (
+                <Card className="bg-gradient-to-r from-blue-50 to-green-50 border border-blue-200">
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-blue-800">
+                      <CheckCircle className="w-6 h-6 text-green-600" />
+                      You're Pre-Approved for a Business Loan!
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-blue-600">
+                          {formatCurrency(loanEligibility.maxAmount)}
+                        </div>
+                        <div className="text-sm text-muted-foreground">Maximum Amount</div>
+                      </div>
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-purple-600">
+                          {loanEligibility.interestRate}%
+                        </div>
+                        <div className="text-sm text-muted-foreground">Interest Rate</div>
+                      </div>
+                      <div className="text-center">
+                        <div className="text-2xl font-bold text-green-600">
+                          {loanEligibility.riskScore}/100
+                        </div>
+                        <div className="text-sm text-muted-foreground">Risk Score</div>
+                      </div>
+                    </div>
+                    <p className="text-sm text-muted-foreground mb-4">
+                      {loanEligibility.reason}
+                    </p>
+                    <Button 
+                      onClick={() => setShowApplicationDialog(true)}
+                      className="w-full md:w-auto"
+                      data-testid="button-apply-loan-main"
+                    >
+                      <Plus className="w-4 h-4 mr-2" />
+                      Apply for Business Loan
+                    </Button>
+                  </CardContent>
+                </Card>
+              ) : (
+                <Card className="bg-gradient-to-r from-gray-50 to-yellow-50 border border-gray-200">
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-gray-700">
+                      <AlertTriangle className="w-6 h-6 text-yellow-600" />
+                      Build Your Credit Profile
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-sm text-muted-foreground mb-4">
+                      {loanEligibility?.reason || 'Build your sales history and improve your business performance to qualify for loans.'}
+                    </p>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                      <div className="text-center p-3 bg-white rounded-lg">
+                        <TrendingUp className="w-8 h-8 text-blue-500 mx-auto mb-2" />
+                        <div className="font-medium">Increase Sales</div>
+                        <div className="text-muted-foreground">Build transaction history</div>
+                      </div>
+                      <div className="text-center p-3 bg-white rounded-lg">
+                        <Calendar className="w-8 h-8 text-green-500 mx-auto mb-2" />
+                        <div className="font-medium">Stay Consistent</div>
+                        <div className="text-muted-foreground">Regular monthly sales</div>
+                      </div>
+                      <div className="text-center p-3 bg-white rounded-lg">
+                        <CheckCircle className="w-8 h-8 text-purple-500 mx-auto mb-2" />
+                        <div className="font-medium">Pay On Time</div>
+                        <div className="text-muted-foreground">Build credit history</div>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+          )}
+
           {/* Summary Cards */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
             <Card>
