@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/hooks/use-auth";
 import { Plus, Building2, MapPin, Phone, Target, Users, TrendingUp, Calendar, DollarSign, ShoppingCart, BarChart3, TrendingDown, Search, Edit, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,6 +44,7 @@ interface BranchFormData {
 
 export default function Branches() {
   const { toast } = useToast();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -157,7 +159,7 @@ export default function Branches() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!formData.name.trim() || !formData.address.trim() || !formData.city.trim() || !formData.shopId) {
+    if (!formData.name.trim() || !formData.address.trim() || !formData.city.trim()) {
       toast({
         title: "Error",
         description: "Please fill in all required fields",
@@ -176,6 +178,20 @@ export default function Branches() {
       return;
     }
 
+    // For shop owners, automatically use their shop
+    const shopId = user?.role === 'shop_owner' && shops.length > 0 
+      ? shops[0].id 
+      : formData.shopId;
+
+    if (!shopId) {
+      toast({
+        title: "Error",
+        description: "Shop selection is required",
+        variant: "destructive",
+      });
+      return;
+    }
+
     createMutation.mutate({
       name: formData.name.trim(),
       description: formData.description.trim() || undefined,
@@ -184,7 +200,7 @@ export default function Branches() {
       country: formData.country.trim(),
       phone: formData.phone.trim() || undefined,
       monthlyTarget,
-      shopId: formData.shopId,
+      shopId,
       status: 'active'
     });
   };
@@ -270,24 +286,38 @@ export default function Branches() {
             </DialogHeader>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="shop">Shop *</Label>
-                  <select
-                    id="shop"
-                    value={formData.shopId}
-                    onChange={(e) => setFormData({ ...formData, shopId: e.target.value })}
-                    className="w-full p-2 border rounded-md"
-                    required
-                    data-testid="select-shop"
-                  >
-                    <option value="">Select a shop</option>
-                    {shops.map((shop: any) => (
-                      <option key={shop.id} value={shop.id}>
-                        {shop.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {user?.role === 'admin' && (
+                  <div className="space-y-2">
+                    <Label htmlFor="shop">Shop *</Label>
+                    <select
+                      id="shop"
+                      value={formData.shopId}
+                      onChange={(e) => setFormData({ ...formData, shopId: e.target.value })}
+                      className="w-full p-2 border rounded-md"
+                      required
+                      data-testid="select-shop"
+                    >
+                      <option value="">Select a shop</option>
+                      {shops.map((shop: any) => (
+                        <option key={shop.id} value={shop.id}>
+                          {shop.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                
+                {user?.role === 'shop_owner' && shops.length > 0 && (
+                  <div className="space-y-2">
+                    <Label>Your Shop</Label>
+                    <div className="w-full p-2 border rounded-md bg-muted text-muted-foreground">
+                      {shops[0].name} - {shops[0].city}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Branch will be created for your shop automatically
+                    </p>
+                  </div>
+                )}
                 <div className="space-y-2">
                   <Label htmlFor="name">Branch Name *</Label>
                   <Input

@@ -73,10 +73,13 @@ export function Sidebar() {
   // Filter navigation based on user role
   const filteredNavigation = navigation.filter(item => {
     if (user?.role === 'shop_owner') {
-      // Shop owners can access their branches but not admin-only pages
-      return !['Shops', 'Users', 'Analytics', 'Settings'].includes(item.name);
+      // Shop owners can access their dashboard, branches, loans, transactions, and airtime/data
+      return ['Dashboard', 'Branches', 'Loans', 'Transactions', 'Airtime/Data'].includes(item.name);
+    } else if (user?.role === 'admin') {
+      // Admins focus on system oversight: shops management, user management, analytics, and settings
+      return ['Dashboard', 'Shops', 'Loans', 'Users', 'Analytics', 'Settings'].includes(item.name);
     }
-    return true; // Admins can access everything
+    return true;
   });
 
   return (
