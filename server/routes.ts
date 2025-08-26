@@ -1347,6 +1347,111 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Branch analytics endpoint
+  app.get("/api/branches/:branchId/analytics", authenticateToken, async (req, res) => {
+    try {
+      const branchId = req.params.branchId;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      // Verify branch access
+      const branch = await storage.getBranch(branchId);
+      if (!branch) {
+        return res.status(404).json({ message: "Branch not found" });
+      }
+      
+      if (userRole !== 'admin') {
+        const userShops = await storage.getShopsByOwner(userId);
+        const shopIds = userShops.map(shop => shop.id);
+        if (!shopIds.includes(branch.shopId)) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+      
+      // Get branch transactions for analytics
+      const transactions = await storage.getBranchTransactions(branchId);
+      const currentMonth = new Date().getMonth() + 1;
+      const currentYear = new Date().getFullYear();
+      
+      // Calculate metrics
+      const totalRevenue = transactions.reduce((sum, t) => sum + Number(t.amount), 0);
+      const monthlyRevenue = transactions
+        .filter(t => {
+          const date = new Date(t.createdAt);
+          return date.getMonth() + 1 === currentMonth && date.getFullYear() === currentYear;
+        })
+        .reduce((sum, t) => sum + Number(t.amount), 0);
+      
+      const targetProgress = (monthlyRevenue / Number(branch.monthlyTarget)) * 100;
+      const totalTransactions = transactions.length;
+      
+      res.json({
+        branchId,
+        branchName: branch.name,
+        totalRevenue,
+        monthlyRevenue,
+        monthlyTarget: Number(branch.monthlyTarget),
+        targetProgress: Math.min(targetProgress, 100),
+        totalTransactions,
+        status: branch.status,
+        lastUpdated: new Date().toISOString(),
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch branch analytics" });
+    }
+  });
+
+  // Branch summary analytics for all branches
+  app.get("/api/branches/analytics/summary", authenticateToken, async (req, res) => {
+    try {
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      let branches;
+      if (userRole === 'admin') {
+        branches = await storage.getAllBranches();
+      } else {
+        const userShops = await storage.getShopsByOwner(userId);
+        if (userShops.length === 0) {
+          return res.json([]);
+        }
+        
+        const shopIds = userShops.map(shop => shop.id);
+        branches = await storage.getBranchesByShops(shopIds);
+      }
+      
+      const currentMonth = new Date().getMonth() + 1;
+      const currentYear = new Date().getFullYear();
+      
+      const branchAnalytics = await Promise.all(branches.map(async (branch) => {
+        const transactions = await storage.getBranchTransactions(branch.id);
+        
+        const monthlyRevenue = transactions
+          .filter(t => {
+            const date = new Date(t.createdAt);
+            return date.getMonth() + 1 === currentMonth && date.getFullYear() === currentYear;
+          })
+          .reduce((sum, t) => sum + Number(t.amount), 0);
+        
+        const targetProgress = (monthlyRevenue / Number(branch.monthlyTarget)) * 100;
+        
+        return {
+          id: branch.id,
+          name: branch.name,
+          city: branch.city,
+          monthlyRevenue,
+          monthlyTarget: Number(branch.monthlyTarget),
+          targetProgress: Math.min(targetProgress, 100),
+          status: branch.status,
+        };
+      }));
+      
+      res.json(branchAnalytics);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch branch analytics summary" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

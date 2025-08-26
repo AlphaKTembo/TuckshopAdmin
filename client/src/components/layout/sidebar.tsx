@@ -12,7 +12,8 @@ import {
   Settings,
   User,
   Menu,
-  X
+  X,
+  Building2
 } from "lucide-react";
 import { useState } from "react";
 
@@ -26,6 +27,11 @@ const navigation = [
     name: "Shops",
     href: "/shops",
     icon: Store,
+  },
+  {
+    name: "Branches",
+    href: "/branches",
+    icon: Building2,
   },
   {
     name: "Loans",
@@ -67,7 +73,7 @@ export function Sidebar() {
   // Filter navigation based on user role
   const filteredNavigation = navigation.filter(item => {
     if (user?.role === 'shop_owner') {
-      // Shop owners can't access admin-only pages
+      // Shop owners can access their branches but not admin-only pages
       return !['Shops', 'Users', 'Analytics', 'Settings'].includes(item.name);
     }
     return true; // Admins can access everything

@@ -26,13 +26,16 @@ export interface IStorage {
   updateShop(id: string, updates: Partial<InsertShop>): Promise<Shop>;
 
   // Branch management
+  getBranch(id: string): Promise<Branch | undefined>;
   getBranchById(id: string): Promise<Branch | undefined>;
   getAllBranches(): Promise<Branch[]>;
   getBranchesByShop(shopId: string): Promise<Branch[]>;
+  getBranchesByShops(shopIds: string[]): Promise<Branch[]>;
   createBranch(branch: InsertBranch): Promise<Branch>;
   updateBranch(id: string, updates: Partial<InsertBranch>): Promise<Branch>;
   deleteBranch(id: string): Promise<void>;
   getBranchAnalytics(branchId: string): Promise<any>;
+  getBranchTransactions(branchId: string): Promise<Transaction[]>;
   
   // Transaction management
   getTransaction(id: string): Promise<Transaction | undefined>;
@@ -193,6 +196,25 @@ export class DatabaseStorage implements IStorage {
 
   async deleteBranch(id: string): Promise<void> {
     await db.delete(branches).where(eq(branches.id, id));
+  }
+
+  async getBranch(id: string): Promise<Branch | undefined> {
+    return this.getBranchById(id);
+  }
+
+  async getBranchesByShops(shopIds: string[]): Promise<Branch[]> {
+    const result = await db.select()
+      .from(branches)
+      .where(sql`${branches.shopId} = ANY(${shopIds})`);
+    return result;
+  }
+
+  async getBranchTransactions(branchId: string): Promise<Transaction[]> {
+    const result = await db.select()
+      .from(transactions)
+      .where(eq(transactions.branchId, branchId))
+      .orderBy(desc(transactions.createdAt));
+    return result;
   }
 
   async getBranchAnalytics(branchId: string): Promise<any> {

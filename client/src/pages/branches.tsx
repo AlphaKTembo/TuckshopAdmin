@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, Building2, MapPin, Phone, Target, Users, TrendingUp, Calendar } from "lucide-react";
+import { Plus, Building2, MapPin, Phone, Target, Users, TrendingUp, Calendar, DollarSign, ShoppingCart, BarChart3, TrendingDown, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Progress } from "@/components/ui/progress";
 
 interface Branch {
   id: string;
@@ -44,6 +46,7 @@ export default function Branches() {
   const queryClient = useQueryClient();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [activeTab, setActiveTab] = useState("overview");
   const [formData, setFormData] = useState<BranchFormData>({
     name: "",
     description: "",
@@ -61,6 +64,11 @@ export default function Branches() {
   });
 
   const branchesArray = Array.isArray(branches) ? branches : [];
+
+  // Fetch branch analytics summary
+  const { data: branchAnalytics = [], isLoading: analyticsLoading } = useQuery({
+    queryKey: ["/api/branches/analytics/summary"],
+  });
 
   // Fetch shops for selection
   const { data: shopsData } = useQuery({
@@ -196,7 +204,7 @@ export default function Branches() {
             Business Branches
           </h1>
           <p className="text-muted-foreground" data-testid="page-description">
-            Manage and monitor all your business branch locations
+            Manage and monitor all your business branch locations and performance
           </p>
         </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
