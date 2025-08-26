@@ -431,6 +431,367 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Shop Dashboard Routes (for shop owners)
+  app.get("/api/shop/metrics", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Get shop owned by user
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+      
+      const shop = shops[0]; // Assuming one shop per owner for now
+      const transactions = await storage.getShopTransactions(shop.id, 1, 1000);
+      
+      // Calculate metrics
+      const totalSales = transactions.transactions
+        .filter(t => t.type === 'sale' && t.status === 'completed')
+        .reduce((sum, t) => sum + Number(t.amount), 0);
+      
+      const todaySales = transactions.transactions
+        .filter(t => {
+          const today = new Date();
+          const transactionDate = new Date(t.createdAt);
+          return t.type === 'sale' && t.status === 'completed' &&
+            transactionDate.toDateString() === today.toDateString();
+        })
+        .reduce((sum, t) => sum + Number(t.amount), 0);
+
+      const completedTransactions = transactions.transactions.filter(t => t.status === 'completed');
+      const averageOrderValue = completedTransactions.length > 0 
+        ? totalSales / completedTransactions.length 
+        : 0;
+
+      // Get customer count (unique customer IDs)
+      const uniqueCustomers = new Set(
+        transactions.transactions
+          .filter(t => t.customerId)
+          .map(t => t.customerId)
+      ).size;
+
+      // Calculate repeat customer rate
+      const customerTransactionCounts = {};
+      transactions.transactions
+        .filter(t => t.customerId)
+        .forEach(t => {
+          customerTransactionCounts[t.customerId!] = (customerTransactionCounts[t.customerId!] || 0) + 1;
+        });
+      
+      const repeatCustomers = Object.values(customerTransactionCounts).filter(count => (count as number) > 1).length;
+      const repeatCustomerRate = uniqueCustomers > 0 ? Math.round((repeatCustomers / uniqueCustomers) * 100) : 0;
+
+      // Find peak hour
+      const hourCounts = {};
+      transactions.transactions.forEach(t => {
+        const hour = new Date(t.createdAt).getHours();
+        hourCounts[hour] = (hourCounts[hour] || 0) + 1;
+      });
+      
+      const peakHour = Object.entries(hourCounts).reduce((a, b) => 
+        hourCounts[a[0]] > hourCounts[b[0]] ? a : b, [0, 0]
+      )[0];
+      const topSellingHour = `${peakHour}:00`;
+
+      const metrics = {
+        totalSales: totalSales.toString(),
+        todaySales: todaySales.toString(),
+        monthlyTarget: shop.monthlyTarget || "10000",
+        targetProgress: Math.round((todaySales / Number(shop.monthlyTarget || 10000)) * 100),
+        creditUsed: shop.currentDebt || "0",
+        creditLimit: shop.creditLimit || "5000",
+        pendingPayments: "0",
+        transactionCount: completedTransactions.length,
+        averageOrderValue: averageOrderValue.toString(),
+        customerCount: uniqueCustomers,
+        repeatCustomerRate,
+        topSellingHour
+      };
+
+      res.json(metrics);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch shop metrics" });
+    }
+  });
+
+  app.get("/api/shop/sales", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const days = parseInt(req.query.days as string) || 7;
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+
+      const shop = shops[0];
+      const transactions = await storage.getShopTransactions(shop.id, 1, 1000);
+      
+      // Group sales by date
+      const salesByDate = {};
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - days);
+
+      transactions.transactions
+        .filter(t => t.type === 'sale' && t.status === 'completed' && new Date(t.createdAt) >= startDate)
+        .forEach(t => {
+          const date = new Date(t.createdAt).toISOString().split('T')[0];
+          salesByDate[date] = (salesByDate[date] || 0) + Number(t.amount);
+        });
+
+      const salesData = Object.entries(salesByDate)
+        .map(([date, sales]) => ({ date, sales }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      res.json(salesData);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch sales data" });
+    }
+  });
+
+  app.get("/api/shop/transactions/recent", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const limit = parseInt(req.query.limit as string) || 5;
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+
+      const shop = shops[0];
+      const transactions = await storage.getShopTransactions(shop.id, 1, limit);
+      
+      res.json(transactions.transactions);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch recent transactions" });
+    }
+  });
+
+  app.get("/api/shop/loan-status", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+
+      const shop = shops[0];
+      const loans = await storage.getShopLoans(shop.id);
+      const activeLoan = loans.find(l => l.status === 'active');
+
+      res.json(activeLoan || null);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch loan status" });
+    }
+  });
+
+  app.get("/api/shop/loan-eligibility", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+
+      const shop = shops[0];
+      const eligibility = await loanEngine.assessLoanEligibility(shop.id);
+
+      res.json(eligibility);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to assess loan eligibility" });
+    }
+  });
+
+  app.get("/api/shop/top-products", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const days = parseInt(req.query.days as string) || 7;
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+
+      const shop = shops[0];
+      const products = await storage.getShopProducts(shop.id);
+      const transactions = await storage.getShopTransactions(shop.id, 1, 1000);
+
+      // Calculate product sales for the period
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - days);
+
+      const productSales = {};
+      transactions.transactions
+        .filter(t => t.type === 'sale' && t.status === 'completed' && new Date(t.createdAt) >= startDate)
+        .forEach(t => {
+          if (t.productId) {
+            if (!productSales[t.productId]) {
+              productSales[t.productId] = { sales: 0, quantity: 0 };
+            }
+            productSales[t.productId].sales += Number(t.amount);
+            productSales[t.productId].quantity += t.quantity || 1;
+          }
+        });
+
+      const topProducts = products
+        .map(product => ({
+          id: product.id,
+          name: product.name,
+          category: product.category,
+          sales: (productSales[product.id]?.sales || 0).toString(),
+          quantity: productSales[product.id]?.quantity || 0
+        }))
+        .sort((a, b) => Number(b.sales) - Number(a.sales))
+        .slice(0, 5);
+
+      res.json({ products: topProducts });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch top products" });
+    }
+  });
+
+  app.get("/api/shop/customer-insights", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const days = parseInt(req.query.days as string) || 7;
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+
+      const shop = shops[0];
+      const transactions = await storage.getShopTransactions(shop.id, 1, 1000);
+
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - days);
+
+      const recentTransactions = transactions.transactions.filter(t => 
+        new Date(t.createdAt) >= startDate && t.customerId
+      );
+
+      const allCustomers = new Set(transactions.transactions.filter(t => t.customerId).map(t => t.customerId));
+      const recentCustomers = new Set(recentTransactions.map(t => t.customerId));
+
+      const totalCustomers = allCustomers.size;
+      const newCustomers = recentCustomers.size;
+      const returningCustomers = totalCustomers - newCustomers;
+
+      const totalSpend = recentTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
+      const averageSpend = recentCustomers.size > 0 ? (totalSpend / recentCustomers.size).toString() : "0";
+
+      const insights = {
+        totalCustomers,
+        newCustomers,
+        returningCustomers,
+        averageSpend
+      };
+
+      res.json(insights);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch customer insights" });
+    }
+  });
+
+  app.get("/api/shop/hourly-sales", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+
+      const shop = shops[0];
+      const transactions = await storage.getShopTransactions(shop.id, 1, 1000);
+
+      // Group by hour
+      const hourlyData = {};
+      for (let hour = 0; hour < 24; hour++) {
+        hourlyData[hour] = { sales: 0, transactions: 0 };
+      }
+
+      transactions.transactions
+        .filter(t => t.type === 'sale' && t.status === 'completed')
+        .forEach(t => {
+          const hour = new Date(t.createdAt).getHours();
+          hourlyData[hour].sales += Number(t.amount);
+          hourlyData[hour].transactions += 1;
+        });
+
+      const result = Object.entries(hourlyData).map(([hour, data]) => ({
+        hour: `${hour.padStart(2, '0')}:00`,
+        sales: (data as any).sales,
+        transactions: (data as any).transactions
+      }));
+
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch hourly sales data" });
+    }
+  });
+
+  app.get("/api/shop/payment-methods", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const days = parseInt(req.query.days as string) || 7;
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+
+      const shop = shops[0];
+      const transactions = await storage.getShopTransactions(shop.id, 1, 1000);
+
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - days);
+
+      const paymentMethods = {};
+      let totalValue = 0;
+
+      transactions.transactions
+        .filter(t => t.status === 'completed' && new Date(t.createdAt) >= startDate)
+        .forEach(t => {
+          const method = t.paymentMethod || 'cash';
+          paymentMethods[method] = (paymentMethods[method] || 0) + Number(t.amount);
+          totalValue += Number(t.amount);
+        });
+
+      const result = Object.entries(paymentMethods).map(([method, value]) => ({
+        method: method.charAt(0).toUpperCase() + method.slice(1),
+        value: value as number,
+        percentage: Math.round(((value as number) / totalValue) * 100)
+      }));
+
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch payment methods data" });
+    }
+  });
+
   // Mobile money webhook endpoint
   app.post("/api/webhooks/mobile-money", async (req, res) => {
     try {
