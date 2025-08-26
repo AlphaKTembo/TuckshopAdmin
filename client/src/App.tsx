@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "./hooks/use-auth";
 import Dashboard from "@/pages/dashboard";
+import ShopDashboard from "@/pages/shop-dashboard";
 import Shops from "@/pages/shops";
 import Loans from "@/pages/loans";
 import Transactions from "@/pages/transactions";
@@ -15,7 +16,7 @@ import Settings from "@/pages/settings";
 import Login from "@/pages/login";
 import NotFound from "@/pages/not-found";
 
-function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
+function ProtectedRoute({ component: Component, adminOnly = false }: { component: React.ComponentType; adminOnly?: boolean }) {
   const { user, isLoading } = useAuth();
   
   if (isLoading) {
@@ -34,22 +35,37 @@ function ProtectedRoute({ component: Component }: { component: React.ComponentTy
   if (!user) {
     return <Login />;
   }
+
+  // If admin-only route and user is not admin, redirect to shop dashboard
+  if (adminOnly && user.role !== 'admin') {
+    return <ShopDashboard />;
+  }
   
   return <Component />;
+}
+
+function DashboardRoute() {
+  const { user } = useAuth();
+  
+  if (user?.role === 'admin') {
+    return <Dashboard />;
+  } else {
+    return <ShopDashboard />;
+  }
 }
 
 function Router() {
   return (
     <Switch>
       <Route path="/login" component={Login} />
-      <Route path="/" component={() => <ProtectedRoute component={Dashboard} />} />
-      <Route path="/shops" component={() => <ProtectedRoute component={Shops} />} />
+      <Route path="/" component={() => <ProtectedRoute component={DashboardRoute} />} />
+      <Route path="/shops" component={() => <ProtectedRoute component={Shops} adminOnly={true} />} />
       <Route path="/loans" component={() => <ProtectedRoute component={Loans} />} />
       <Route path="/transactions" component={() => <ProtectedRoute component={Transactions} />} />
       <Route path="/airtime-data" component={() => <ProtectedRoute component={AirtimeData} />} />
-      <Route path="/users" component={() => <ProtectedRoute component={Users} />} />
-      <Route path="/analytics" component={() => <ProtectedRoute component={Analytics} />} />
-      <Route path="/settings" component={() => <ProtectedRoute component={Settings} />} />
+      <Route path="/users" component={() => <ProtectedRoute component={Users} adminOnly={true} />} />
+      <Route path="/analytics" component={() => <ProtectedRoute component={Analytics} adminOnly={true} />} />
+      <Route path="/settings" component={() => <ProtectedRoute component={Settings} adminOnly={true} />} />
       <Route component={NotFound} />
     </Switch>
   );

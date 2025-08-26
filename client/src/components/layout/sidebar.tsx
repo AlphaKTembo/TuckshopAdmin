@@ -59,6 +59,15 @@ const navigation = [
 export function Sidebar() {
   const [location] = useLocation();
   const { user, logout } = useAuth();
+  
+  // Filter navigation based on user role
+  const filteredNavigation = navigation.filter(item => {
+    if (user?.role === 'shop_owner') {
+      // Shop owners can't access admin-only pages
+      return !['Users', 'Analytics', 'Settings'].includes(item.name);
+    }
+    return true; // Admins can access everything
+  });
 
   return (
     <aside className="w-64 bg-card border-r border-border flex flex-col">
@@ -77,7 +86,7 @@ export function Sidebar() {
 
       {/* Navigation */}
       <nav className="flex-1 p-4 space-y-2">
-        {navigation.map((item) => {
+        {filteredNavigation.map((item) => {
           const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
           return (
             <Link key={item.name} href={item.href}>
