@@ -164,6 +164,253 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // BRANCH MANAGEMENT ROUTES
+  
+  // Get all branches for a shop (shop owners and admins)
+  app.get("/api/branches", authenticateToken, async (req, res) => {
+    try {
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      let branches;
+      if (userRole === 'admin') {
+        // Admin can see all branches
+        branches = await storage.getAllBranches();
+      } else {
+        // Shop owner can only see their own branches
+        const userShops = await storage.getShopsByOwner(userId);
+        if (userShops.length === 0) {
+          return res.status(403).json({ message: "No shops found for user" });
+        }
+        branches = await storage.getBranchesByShop(userShops[0].id);
+      }
+      
+      res.json(branches);
+    } catch (error) {
+      console.error("Error fetching branches:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Get specific branch details
+  app.get("/api/branches/:id", authenticateToken, async (req, res) => {
+    try {
+      const branchId = req.params.id;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      const branch = await storage.getBranchById(branchId);
+      if (!branch) {
+        return res.status(404).json({ message: "Branch not found" });
+      }
+      
+      // Check permissions
+      if (userRole !== 'admin') {
+        const userShops = await storage.getShopsByOwner(userId);
+        const hasAccess = userShops.some(shop => shop.id === branch.shopId);
+        if (!hasAccess && branch.managerId !== userId) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+      
+      res.json(branch);
+    } catch (error) {
+      console.error("Error fetching branch:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Create new branch (shop owners and admins)
+  app.post("/api/branches", authenticateToken, async (req, res) => {
+    try {
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      const branchData = insertBranchSchema.parse(req.body);
+      
+      // Check if user owns the shop (unless admin)
+      if (userRole !== 'admin') {
+        const userShops = await storage.getShopsByOwner(userId);
+        const hasAccess = userShops.some(shop => shop.id === branchData.shopId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+      
+      const branch = await storage.createBranch(branchData);
+      res.status(201).json(branch);
+    } catch (error) {
+      console.error("Error creating branch:", error);
+      res.status(400).json({ message: "Invalid request data" });
+    }
+  });
+
+  // Update branch
+  app.put("/api/branches/:id", authenticateToken, async (req, res) => {
+    try {
+      const branchId = req.params.id;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      const updateData = insertBranchSchema.partial().parse(req.body);
+      
+      const existingBranch = await storage.getBranchById(branchId);
+      if (!existingBranch) {
+        return res.status(404).json({ message: "Branch not found" });
+      }
+      
+      // Check permissions
+      if (userRole !== 'admin') {
+        const userShops = await storage.getShopsByOwner(userId);
+        const hasAccess = userShops.some(shop => shop.id === existingBranch.shopId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+      
+      const branch = await storage.updateBranch(branchId, updateData);
+      res.json(branch);
+    } catch (error) {
+      console.error("Error updating branch:", error);
+      res.status(400).json({ message: "Invalid request data" });
+    }
+  });
+
+  // Delete branch
+  app.delete("/api/branches/:id", authenticateToken, async (req, res) => {
+    try {
+      const branchId = req.params.id;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      const existingBranch = await storage.getBranchById(branchId);
+      if (!existingBranch) {
+        return res.status(404).json({ message: "Branch not found" });
+      }
+      
+      // Check permissions
+      if (userRole !== 'admin') {
+        const userShops = await storage.getShopsByOwner(userId);
+        const hasAccess = userShops.some(shop => shop.id === existingBranch.shopId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+      
+      await storage.deleteBranch(branchId);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting branch:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Get branch analytics
+  app.get("/api/branches/:id/analytics", authenticateToken, async (req, res) => {
+    try {
+      const branchId = req.params.id;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      const branch = await storage.getBranchById(branchId);
+      if (!branch) {
+        return res.status(404).json({ message: "Branch not found" });
+      }
+      
+      // Check permissions
+      if (userRole !== 'admin') {
+        const userShops = await storage.getShopsByOwner(userId);
+        const hasAccess = userShops.some(shop => shop.id === branch.shopId);
+        if (!hasAccess && branch.managerId !== userId) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+      
+      const analytics = await storage.getBranchAnalytics(branchId);
+      res.json(analytics);
+    } catch (error) {
+      console.error("Error fetching branch analytics:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // BRANCH STAFF MANAGEMENT
+  
+  // Create branch staff (branch managers and cashiers)
+  app.post("/api/branches/:id/staff", authenticateToken, async (req, res) => {
+    try {
+      const branchId = req.params.id;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      const { user: userData, role: staffRole } = req.body;
+      
+      // Validate staff role
+      if (!['branch_manager', 'cashier'].includes(staffRole)) {
+        return res.status(400).json({ message: "Invalid staff role" });
+      }
+      
+      const branch = await storage.getBranchById(branchId);
+      if (!branch) {
+        return res.status(404).json({ message: "Branch not found" });
+      }
+      
+      // Check permissions (shop owners and admins can create staff)
+      if (userRole !== 'admin') {
+        const userShops = await storage.getShopsByOwner(userId);
+        const hasAccess = userShops.some(shop => shop.id === branch.shopId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+      
+      // Validate user data
+      const validatedUserData = insertUserSchema.parse({
+        ...userData,
+        role: staffRole
+      });
+      
+      // Check if user already exists
+      const existingUser = await storage.getUserByUsername(validatedUserData.username);
+      if (existingUser) {
+        return res.status(409).json({ message: "Username already exists" });
+      }
+      
+      const existingEmail = await storage.getUserByEmail(validatedUserData.email);
+      if (existingEmail) {
+        return res.status(409).json({ message: "Email already exists" });
+      }
+      
+      // Hash password
+      const hashedPassword = await bcrypt.hash(validatedUserData.password, 10);
+      
+      // Create staff user
+      const staff = await storage.createUser({
+        ...validatedUserData,
+        password: hashedPassword
+      });
+      
+      // If branch manager, update branch managerId
+      if (staffRole === 'branch_manager') {
+        await storage.updateBranch(branchId, { managerId: staff.id });
+      }
+      
+      res.status(201).json({
+        user: {
+          id: staff.id,
+          username: staff.username,
+          email: staff.email,
+          role: staff.role,
+          firstName: staff.firstName,
+          lastName: staff.lastName
+        }
+      });
+    } catch (error) {
+      console.error("Error creating branch staff:", error);
+      res.status(400).json({ message: "Invalid request data" });
+    }
+  });
+
   // Dashboard analytics (Admin only)
   app.get("/api/dashboard/metrics", authenticateToken, requireAdmin, async (req, res) => {
     try {

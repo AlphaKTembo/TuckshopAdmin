@@ -7,6 +7,8 @@ import '../pos/pos_screen.dart';
 import '../products/products_screen.dart';
 import '../analytics/analytics_screen.dart';
 import '../transactions/transactions_screen.dart';
+import '../loans/loans_screen.dart';
+import '../branches/branches_screen.dart';
 import '../profile/profile_screen.dart';
 
 class MainScreen extends StatefulWidget {
@@ -24,6 +26,8 @@ class _MainScreenState extends State<MainScreen> {
     const ProductsScreen(),
     const TransactionsScreen(),
     const AnalyticsScreen(),
+    const LoansScreen(),
+    const BranchesScreen(),
     const ProfileScreen(),
   ];
 
@@ -76,6 +80,14 @@ class _MainScreenState extends State<MainScreen> {
           BottomNavigationBarItem(
             icon: Icon(Icons.analytics),
             label: 'Analytics',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.account_balance),
+            label: 'Loans',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.store),
+            label: 'Branches',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.person),

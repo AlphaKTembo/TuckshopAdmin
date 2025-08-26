@@ -1,7 +1,7 @@
 import { 
-  users, shops, transactions, products, saleItems, loans, loanRepayments, 
+  users, shops, branches, transactions, products, saleItems, loans, loanRepayments, 
   mobileMoneyConfigs, systemSettings,
-  type User, type InsertUser, type Shop, type InsertShop, 
+  type User, type InsertUser, type Shop, type InsertShop, type Branch, type InsertBranch,
   type Transaction, type InsertTransaction, type Product, type InsertProduct,
   type SaleItem, type InsertSaleItem, type Loan, type InsertLoan,
   type LoanRepayment, type InsertLoanRepayment, type MobileMoneyConfig, 
@@ -24,6 +24,15 @@ export interface IStorage {
   getAllShops(page?: number, limit?: number): Promise<{ shops: Shop[], total: number }>;
   createShop(shop: InsertShop): Promise<Shop>;
   updateShop(id: string, updates: Partial<InsertShop>): Promise<Shop>;
+
+  // Branch management
+  getBranchById(id: string): Promise<Branch | undefined>;
+  getAllBranches(): Promise<Branch[]>;
+  getBranchesByShop(shopId: string): Promise<Branch[]>;
+  createBranch(branch: InsertBranch): Promise<Branch>;
+  updateBranch(id: string, updates: Partial<InsertBranch>): Promise<Branch>;
+  deleteBranch(id: string): Promise<void>;
+  getBranchAnalytics(branchId: string): Promise<any>;
   
   // Transaction management
   getTransaction(id: string): Promise<Transaction | undefined>;
@@ -148,6 +157,82 @@ export class DatabaseStorage implements IStorage {
       .where(eq(shops.id, id))
       .returning();
     return shop;
+  }
+
+  // Branch management
+  async getBranchById(id: string): Promise<Branch | undefined> {
+    const [branch] = await db.select().from(branches).where(eq(branches.id, id));
+    return branch || undefined;
+  }
+
+  async getAllBranches(): Promise<Branch[]> {
+    return await db.select().from(branches).orderBy(desc(branches.createdAt));
+  }
+
+  async getBranchesByShop(shopId: string): Promise<Branch[]> {
+    return await db.select().from(branches)
+      .where(eq(branches.shopId, shopId))
+      .orderBy(desc(branches.createdAt));
+  }
+
+  async createBranch(insertBranch: InsertBranch): Promise<Branch> {
+    const [branch] = await db.insert(branches).values({
+      ...insertBranch,
+      updatedAt: new Date()
+    }).returning();
+    return branch;
+  }
+
+  async updateBranch(id: string, updates: Partial<InsertBranch>): Promise<Branch> {
+    const [branch] = await db.update(branches)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(branches.id, id))
+      .returning();
+    return branch;
+  }
+
+  async deleteBranch(id: string): Promise<void> {
+    await db.delete(branches).where(eq(branches.id, id));
+  }
+
+  async getBranchAnalytics(branchId: string): Promise<any> {
+    const now = new Date();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    // Get branch transactions
+    const branchTransactions = await db.select({
+      amount: transactions.amount,
+      type: transactions.type,
+      status: transactions.status,
+      createdAt: transactions.createdAt
+    }).from(transactions)
+      .where(and(
+        eq(transactions.branchId, branchId),
+        eq(transactions.status, 'completed')
+      ));
+
+    // Calculate metrics
+    const totalSales = branchTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
+    
+    const todayTransactions = branchTransactions.filter(t => 
+      t.createdAt >= startOfToday
+    );
+    const todaySales = todayTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
+    
+    const monthTransactions = branchTransactions.filter(t => 
+      t.createdAt >= startOfMonth
+    );
+    const monthlySales = monthTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
+
+    return {
+      totalSales: totalSales.toFixed(2),
+      todaySales: todaySales.toFixed(2),
+      monthlySales: monthlySales.toFixed(2),
+      totalTransactions: branchTransactions.length,
+      todayTransactions: todayTransactions.length,
+      monthlyTransactions: monthTransactions.length
+    };
   }
 
   // Transaction management
