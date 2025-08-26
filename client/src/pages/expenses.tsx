@@ -70,34 +70,32 @@ export default function Expenses() {
   });
 
   // Fetch user's shops to get shopId
-  const { data: shops = [] } = useQuery({
+  const { data: shopsResponse } = useQuery({
     queryKey: ["/api/shops"],
   });
 
   // Fetch branches if user is shop owner
-  const { data: branches = [] } = useQuery({
+  const { data: branchesResponse } = useQuery({
     queryKey: ["/api/branches"],
     enabled: user?.role === 'shop_owner'
   });
 
+  const shops = (shopsResponse as any)?.shops || [];
+  const branches = branchesResponse || [];
   const shopId = user?.role === 'shop_owner' && shops.length > 0 ? shops[0].id : '';
 
   // Fetch expenses
   const { data: expensesData, isLoading: expensesLoading } = useQuery({
-    queryKey: ["/api/expenses", { shopId, category: selectedCategory }],
-    enabled: !!shopId
+    queryKey: ["/api/expenses"],
+    enabled: user?.role === 'shop_owner'
   });
 
-  const expenses = expensesData?.expenses || [];
+  const expenses = (expensesData as any)?.expenses || [];
   const totalExpenses = expenses.reduce((sum: number, expense: Expense) => sum + Number(expense.amount), 0);
 
   // Create expense mutation
   const createMutation = useMutation({
-    mutationFn: (expense: any) => apiRequest(`/api/expenses`, {
-      method: "POST",
-      body: JSON.stringify(expense),
-      headers: { "Content-Type": "application/json" },
-    }),
+    mutationFn: (expense: any) => apiRequest("POST", "/api/expenses", expense).then(res => res.json()),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/expenses"] });
       setIsDialogOpen(false);
@@ -126,9 +124,7 @@ export default function Expenses() {
 
   // Delete expense mutation
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => apiRequest(`/api/expenses/${id}`, {
-      method: "DELETE",
-    }),
+    mutationFn: (id: string) => apiRequest("DELETE", `/api/expenses/${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/expenses"] });
       toast({

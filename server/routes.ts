@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { 
-  insertUserSchema, insertShopSchema, insertTransactionSchema, 
+  insertUserSchema, insertShopSchema, insertBranchSchema, insertTransactionSchema, 
   insertProductSchema, insertLoanSchema, insertExpenseSchema, loginSchema 
 } from "@shared/schema";
 import jwt from 'jsonwebtoken';
@@ -788,6 +788,242 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ message: "Product deleted successfully" });
     } catch (error) {
       res.status(500).json({ message: "Failed to delete product" });
+    }
+  });
+
+  // Shop-scoped products endpoint for easy access
+  app.get("/api/products", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Get shop owned by user
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+      
+      const shop = shops[0];
+      const products = await storage.getShopProducts(shop.id);
+      res.json(products);
+    } catch (error) {
+      console.error("Error fetching products:", error);
+      res.status(500).json({ message: "Failed to fetch products" });
+    }
+  });
+
+  app.post("/api/products", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Get shop owned by user
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+      
+      const shop = shops[0];
+      const productData = insertProductSchema.parse(req.body);
+      productData.shopId = shop.id;
+
+      const product = await storage.createProduct(productData);
+      res.status(201).json(product);
+    } catch (error) {
+      console.error("Error creating product:", error);
+      res.status(400).json({ message: "Invalid product data" });
+    }
+  });
+
+  app.delete("/api/products/:id", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Get shop owned by user
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+      
+      const shop = shops[0];
+      
+      // Verify product belongs to shop
+      const product = await storage.getProduct(req.params.id);
+      if (!product || product.shopId !== shop.id) {
+        return res.status(404).json({ message: "Product not found" });
+      }
+
+      await storage.deleteProduct(req.params.id);
+      res.json({ message: "Product deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting product:", error);
+      res.status(500).json({ message: "Failed to delete product" });
+    }
+  });
+
+  // Shop-scoped expenses endpoint
+  app.get("/api/expenses", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Get shop owned by user
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+      
+      const shop = shops[0];
+      const expenses = await storage.getShopExpenses(shop.id);
+      res.json({ expenses });
+    } catch (error) {
+      console.error("Error fetching expenses:", error);
+      res.status(500).json({ message: "Failed to fetch expenses" });
+    }
+  });
+
+  app.post("/api/expenses", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Get shop owned by user
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+      
+      const shop = shops[0];
+      const expenseData = insertExpenseSchema.parse(req.body);
+      expenseData.shopId = shop.id;
+
+      const expense = await storage.createExpense(expenseData);
+      res.status(201).json(expense);
+    } catch (error) {
+      console.error("Error creating expense:", error);
+      res.status(400).json({ message: "Invalid expense data" });
+    }
+  });
+
+  app.delete("/api/expenses/:id", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Get shop owned by user
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+      
+      const shop = shops[0];
+      
+      // Verify expense belongs to shop
+      const expense = await storage.getExpense(req.params.id);
+      if (!expense || expense.shopId !== shop.id) {
+        return res.status(404).json({ message: "Expense not found" });
+      }
+
+      await storage.deleteExpense(req.params.id);
+      res.json({ message: "Expense deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting expense:", error);
+      res.status(500).json({ message: "Failed to delete expense" });
+    }
+  });
+
+  // Profit analytics endpoint
+  app.get("/api/analytics/profit", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Get shop owned by user
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+      
+      const shop = shops[0];
+      const period = req.query.period as string || 'month';
+      
+      // Calculate date range based on period
+      const endDate = new Date();
+      const startDate = new Date();
+      
+      switch (period) {
+        case 'week':
+          startDate.setDate(endDate.getDate() - 7);
+          break;
+        case 'month':
+          startDate.setMonth(endDate.getMonth() - 1);
+          break;
+        case 'year':
+          startDate.setFullYear(endDate.getFullYear() - 1);
+          break;
+        default:
+          startDate.setMonth(endDate.getMonth() - 1);
+      }
+
+      // Get transactions and expenses for the period
+      const transactions = await storage.getShopTransactions(shop.id, 1, 10000);
+      const expenses = await storage.getShopExpenses(shop.id);
+      
+      // Filter by date range
+      const periodTransactions = transactions.transactions.filter(t => {
+        const transactionDate = new Date(t.createdAt);
+        return transactionDate >= startDate && transactionDate <= endDate && t.status === 'completed';
+      });
+      
+      const periodExpenses = expenses.filter(e => {
+        const expenseDate = new Date(e.createdAt);
+        return expenseDate >= startDate && expenseDate <= endDate;
+      });
+
+      // Calculate revenue
+      const totalRevenue = periodTransactions
+        .filter(t => t.type === 'sale')
+        .reduce((sum, t) => sum + Number(t.amount), 0);
+
+      // Calculate expenses by category
+      const expensesByCategory: Record<string, number> = {};
+      let totalExpenses = 0;
+      
+      periodExpenses.forEach(expense => {
+        const amount = Number(expense.amount);
+        totalExpenses += amount;
+        expensesByCategory[expense.category] = (expensesByCategory[expense.category] || 0) + amount;
+      });
+
+      // Calculate gross profit estimate (could be enhanced with actual product costs)
+      const grossProfit = totalRevenue * 0.4; // Assuming 40% gross margin
+      const netProfit = totalRevenue - totalExpenses;
+      const profitMargin = totalRevenue > 0 ? (netProfit / totalRevenue) * 100 : 0;
+
+      const analytics = {
+        period,
+        totalRevenue,
+        totalExpenses,
+        grossProfit,
+        netProfit,
+        profitMargin,
+        expensesByCategory,
+        transactionCount: periodTransactions.length,
+        expenseCount: periodExpenses.length
+      };
+
+      res.json(analytics);
+    } catch (error) {
+      console.error("Error fetching profit analytics:", error);
+      res.status(500).json({ message: "Failed to fetch profit analytics" });
     }
   });
 

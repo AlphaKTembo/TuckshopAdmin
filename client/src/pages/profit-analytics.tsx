@@ -40,10 +40,11 @@ export default function ProfitAnalytics() {
   const [selectedPeriod, setSelectedPeriod] = useState('month');
 
   // Fetch user's shops to get shopId
-  const { data: shops = [] } = useQuery({
+  const { data: shopsResponse } = useQuery({
     queryKey: ["/api/shops"],
   });
 
+  const shops = (shopsResponse as any)?.shops || [];
   const shopId = user?.role === 'shop_owner' && shops.length > 0 ? shops[0].id : '';
 
   // Fetch profit analytics
