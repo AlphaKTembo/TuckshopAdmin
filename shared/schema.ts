@@ -45,6 +45,7 @@ export const shops = pgTable("shops", {
   creditLimit: decimal("credit_limit", { precision: 15, scale: 2 }).default('0.00'),
   currentDebt: decimal("current_debt", { precision: 15, scale: 2 }).default('0.00'),
   totalSales: decimal("total_sales", { precision: 15, scale: 2 }).default('0.00'),
+  monthlyTarget: decimal("monthly_target", { precision: 15, scale: 2 }).default('10000.00'),
   createdAt: timestamp("created_at").default(sql`now()`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
 });
@@ -59,6 +60,7 @@ export const transactions = pgTable("transactions", {
   paymentMethod: paymentMethodEnum("payment_method").notNull(),
   mobileOperator: mobileOperatorEnum("mobile_operator"),
   customerPhone: text("customer_phone"),
+  customerId: varchar("customer_id"),
   reference: text("reference").unique(),
   description: text("description"),
   status: transactionStatusEnum("status").notNull().default('pending'),

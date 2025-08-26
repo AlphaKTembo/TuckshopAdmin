@@ -431,6 +431,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update product
+  app.put("/api/shops/:shopId/products/:productId", authenticateToken, async (req, res) => {
+    try {
+      // Verify shop access
+      const shop = await storage.getShop(req.params.shopId);
+      if (!shop) {
+        return res.status(404).json({ message: "Shop not found" });
+      }
+
+      if (req.user?.role !== 'admin' && shop.ownerId !== req.user?.userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Verify product belongs to shop
+      const product = await storage.getProduct(req.params.productId);
+      if (!product || product.shopId !== req.params.shopId) {
+        return res.status(404).json({ message: "Product not found" });
+      }
+
+      const updates = insertProductSchema.partial().parse(req.body);
+      const updatedProduct = await storage.updateProduct(req.params.productId, updates);
+      res.json(updatedProduct);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid update data" });
+    }
+  });
+
+  // Delete product (soft delete)
+  app.delete("/api/shops/:shopId/products/:productId", authenticateToken, async (req, res) => {
+    try {
+      // Verify shop access
+      const shop = await storage.getShop(req.params.shopId);
+      if (!shop) {
+        return res.status(404).json({ message: "Shop not found" });
+      }
+
+      if (req.user?.role !== 'admin' && shop.ownerId !== req.user?.userId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Verify product belongs to shop
+      const product = await storage.getProduct(req.params.productId);
+      if (!product || product.shopId !== req.params.shopId) {
+        return res.status(404).json({ message: "Product not found" });
+      }
+
+      await storage.deleteProduct(req.params.productId);
+      res.json({ message: "Product deleted successfully" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete product" });
+    }
+  });
+
   // Shop Dashboard Routes (for shop owners)
   app.get("/api/shop/metrics", authenticateToken, async (req, res) => {
     try {
