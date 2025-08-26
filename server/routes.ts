@@ -1692,6 +1692,178 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Single branch details endpoint
+  app.get("/api/branches/:id", authenticateToken, async (req, res) => {
+    try {
+      const branchId = req.params.id;
+      const branch = await storage.getBranchById(branchId);
+      
+      if (!branch) {
+        return res.status(404).json({ message: "Branch not found" });
+      }
+      
+      // Check if user has access to this branch
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      if (userRole !== 'admin') {
+        const userShops = await storage.getShopsByOwner(userId);
+        const hasAccess = userShops.some(shop => shop.id === branch.shopId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+      
+      res.json(branch);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch branch details" });
+    }
+  });
+
+  // Branch analytics endpoint for individual branch
+  app.get("/api/branches/:id/analytics", authenticateToken, async (req, res) => {
+    try {
+      const branchId = req.params.id;
+      const branch = await storage.getBranchById(branchId);
+      
+      if (!branch) {
+        return res.status(404).json({ message: "Branch not found" });
+      }
+      
+      // Check if user has access to this branch
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      if (userRole !== 'admin') {
+        const userShops = await storage.getShopsByOwner(userId);
+        const hasAccess = userShops.some(shop => shop.id === branch.shopId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+      
+      const transactions = await storage.getBranchTransactions(branchId);
+      
+      const totalRevenue = transactions
+        .filter(t => t.status === 'completed')
+        .reduce((sum, t) => sum + Number(t.amount), 0);
+      
+      const currentMonth = new Date().getMonth() + 1;
+      const currentYear = new Date().getFullYear();
+      
+      const monthlyRevenue = transactions
+        .filter(t => {
+          const date = new Date(t.createdAt);
+          return date.getMonth() + 1 === currentMonth && 
+                 date.getFullYear() === currentYear && 
+                 t.status === 'completed';
+        })
+        .reduce((sum, t) => sum + Number(t.amount), 0);
+      
+      const targetProgress = (monthlyRevenue / Number(branch.monthlyTarget)) * 100;
+      
+      const totalTransactions = transactions.filter(t => t.status === 'completed').length;
+      
+      res.json({
+        branchId,
+        branchName: branch.name,
+        totalRevenue,
+        monthlyRevenue,
+        monthlyTarget: Number(branch.monthlyTarget),
+        targetProgress: Math.min(targetProgress, 100),
+        totalTransactions,
+        status: branch.status,
+        lastUpdated: new Date().toISOString(),
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch branch analytics" });
+    }
+  });
+
+  // Branch sales data endpoint for chart
+  app.get("/api/branches/:id/sales", authenticateToken, async (req, res) => {
+    try {
+      const branchId = req.params.id;
+      const days = parseInt(req.query.days as string) || 30;
+      
+      const branch = await storage.getBranchById(branchId);
+      
+      if (!branch) {
+        return res.status(404).json({ message: "Branch not found" });
+      }
+      
+      // Check if user has access to this branch
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      if (userRole !== 'admin') {
+        const userShops = await storage.getShopsByOwner(userId);
+        const hasAccess = userShops.some(shop => shop.id === branch.shopId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+      
+      const transactions = await storage.getBranchTransactions(branchId);
+      
+      // Group transactions by date
+      const salesByDate: { [key: string]: { sales: number; transactions: number } } = {};
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - days);
+      
+      transactions
+        .filter(t => t.status === 'completed' && new Date(t.createdAt) >= startDate)
+        .forEach(t => {
+          const date = new Date(t.createdAt).toISOString().split('T')[0];
+          if (!salesByDate[date]) {
+            salesByDate[date] = { sales: 0, transactions: 0 };
+          }
+          salesByDate[date].sales += Number(t.amount);
+          salesByDate[date].transactions += 1;
+        });
+      
+      // Convert to array format for chart
+      const salesData = Object.entries(salesByDate)
+        .map(([date, data]) => ({
+          date,
+          sales: data.sales,
+          transactions: data.transactions
+        }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+      
+      res.json(salesData);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch branch sales data" });
+    }
+  });
+
+  // Branch count endpoint
+  app.get("/api/branches/count", authenticateToken, async (req, res) => {
+    try {
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      let count;
+      if (userRole === 'admin') {
+        const branches = await storage.getAllBranches();
+        count = branches.length;
+      } else {
+        const userShops = await storage.getShopsByOwner(userId);
+        if (userShops.length === 0) {
+          return res.json({ count: 0 });
+        }
+        
+        const shopIds = userShops.map(shop => shop.id);
+        const branches = await storage.getBranchesByShops(shopIds);
+        count = branches.length;
+      }
+      
+      res.json({ count });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch branch count" });
+    }
+  });
+
   // Branch summary analytics for all branches
   app.get("/api/branches/analytics/summary", authenticateToken, async (req, res) => {
     try {

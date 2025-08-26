@@ -28,7 +28,8 @@ import {
   PieChart as PieChartIcon,
   FileText,
   Calculator,
-  Banknote
+  Banknote,
+  Building2
 } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
@@ -208,6 +209,20 @@ export default function ShopDashboard() {
     }
   });
 
+  const { data: branchCount, isLoading: branchCountLoading } = useQuery<number>({
+    queryKey: ['/api/branches/count'],
+    queryFn: async () => {
+      const response = await fetch('/api/branches/count', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+        }
+      });
+      if (!response.ok) throw new Error('Failed to fetch branch count');
+      const data = await response.json();
+      return data.count;
+    }
+  });
+
   const creditUtilization = metrics ? (parseFloat(metrics.creditUsed) / parseFloat(metrics.creditLimit)) * 100 : 0;
   const targetProgress = metrics?.targetProgress || 0;
   
@@ -319,6 +334,19 @@ export default function ShopDashboard() {
                   {metricsLoading ? "..." : `${metrics?.repeatCustomerRate || 0}%`}
                 </div>
                 <p className="text-xs text-muted-foreground">Customer loyalty</p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">Branches</CardTitle>
+                <Building2 className="w-4 h-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold" data-testid="branch-count">
+                  {branchCountLoading ? "..." : branchCount || 0}
+                </div>
+                <p className="text-xs text-muted-foreground">Active locations</p>
               </CardContent>
             </Card>
           </div>

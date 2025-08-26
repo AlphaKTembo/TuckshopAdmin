@@ -536,6 +536,16 @@ export default function Branches() {
                     variant="outline" 
                     size="sm" 
                     className="flex-1"
+                    onClick={() => window.location.href = `/branch-dashboard?id=${branch.id}`}
+                    data-testid={`button-view-branch-${branch.id}`}
+                  >
+                    <BarChart3 className="h-4 w-4 mr-1" />
+                    Dashboard
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="flex-1"
                     onClick={() => {
                       setSelectedBranch(branch);
                       setIsEditDialogOpen(true);
