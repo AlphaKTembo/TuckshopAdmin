@@ -210,7 +210,6 @@ export default function Loans() {
           description={user?.role === 'admin' ? `Manage ${totalLoans} loan applications and monitor repayments` : "View and apply for business loans"}
           actionButton={user?.role === 'shop_owner' && loanEligibility?.isEligible ? {
             label: "Apply for Loan",
-            icon: Plus,
             onClick: () => setShowApplicationDialog(true)
           } : undefined}
         />

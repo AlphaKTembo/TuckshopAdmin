@@ -206,54 +206,59 @@ export function LoanDetails({ loan }: LoanDetailsProps) {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="space-y-4">
-            <div className="flex items-start space-x-3">
-              <div className="w-2 h-2 bg-primary rounded-full mt-2"></div>
-              <div>
-                <p className="font-medium">Application Submitted</p>
-                <p className="text-sm text-muted-foreground">
-                  {formatDate(loan.applicationDate)}
-                </p>
+          <div className="relative">
+            {/* Timeline vertical line */}
+            <div className="absolute left-1 top-2 bottom-2 w-0.5 bg-border"></div>
+            
+            <div className="space-y-6">
+              <div className="flex items-start space-x-4 relative">
+                <div className="w-3 h-3 bg-primary rounded-full mt-1 relative z-10 border-2 border-background"></div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium">Application Submitted</p>
+                  <p className="text-sm text-muted-foreground">
+                    {formatDate(loan.applicationDate)}
+                  </p>
+                </div>
               </div>
+              
+              {loan.approvalDate && (
+                <div className="flex items-start space-x-4 relative">
+                  <div className="w-3 h-3 bg-secondary rounded-full mt-1 relative z-10 border-2 border-background"></div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium">Loan Approved</p>
+                    <p className="text-sm text-muted-foreground">
+                      {formatDate(loan.approvalDate)}
+                    </p>
+                  </div>
+                </div>
+              )}
+              
+              {loan.disbursementDate && (
+                <div className="flex items-start space-x-4 relative">
+                  <div className="w-3 h-3 bg-accent rounded-full mt-1 relative z-10 border-2 border-background"></div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium">Loan Disbursed</p>
+                    <p className="text-sm text-muted-foreground">
+                      {formatDate(loan.disbursementDate)}
+                    </p>
+                  </div>
+                </div>
+              )}
+              
+              {loan.dueDate && (
+                <div className="flex items-start space-x-4 relative">
+                  <div className={`w-3 h-3 rounded-full mt-1 relative z-10 border-2 border-background ${
+                    loan.status === 'completed' ? 'bg-green-500' : 'bg-muted'
+                  }`}></div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium">Due Date</p>
+                    <p className="text-sm text-muted-foreground">
+                      {formatDate(loan.dueDate)}
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
-            
-            {loan.approvalDate && (
-              <div className="flex items-start space-x-3">
-                <div className="w-2 h-2 bg-secondary rounded-full mt-2"></div>
-                <div>
-                  <p className="font-medium">Loan Approved</p>
-                  <p className="text-sm text-muted-foreground">
-                    {formatDate(loan.approvalDate)}
-                  </p>
-                </div>
-              </div>
-            )}
-            
-            {loan.disbursementDate && (
-              <div className="flex items-start space-x-3">
-                <div className="w-2 h-2 bg-accent rounded-full mt-2"></div>
-                <div>
-                  <p className="font-medium">Loan Disbursed</p>
-                  <p className="text-sm text-muted-foreground">
-                    {formatDate(loan.disbursementDate)}
-                  </p>
-                </div>
-              </div>
-            )}
-            
-            {loan.dueDate && (
-              <div className="flex items-start space-x-3">
-                <div className={`w-2 h-2 rounded-full mt-2 ${
-                  loan.status === 'completed' ? 'bg-green-500' : 'bg-muted'
-                }`}></div>
-                <div>
-                  <p className="font-medium">Due Date</p>
-                  <p className="text-sm text-muted-foreground">
-                    {formatDate(loan.dueDate)}
-                  </p>
-                </div>
-              </div>
-            )}
           </div>
         </CardContent>
       </Card>
