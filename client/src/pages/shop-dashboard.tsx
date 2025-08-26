@@ -392,15 +392,37 @@ export default function ShopDashboard() {
           </div>
 
           <Tabs defaultValue="sales" className="space-y-6">
-            <TabsList className="grid w-full grid-cols-7">
-              <TabsTrigger value="sales">Sales Trends</TabsTrigger>
-              <TabsTrigger value="products">Top Products</TabsTrigger>
-              <TabsTrigger value="customers">Customers</TabsTrigger>
-              <TabsTrigger value="insights">Business Insights</TabsTrigger>
-              <TabsTrigger value="loan-apply">Apply for Loan</TabsTrigger>
-              <TabsTrigger value="transactions">Recent Activity</TabsTrigger>
-              {loanStatus && <TabsTrigger value="loans">Loan Status</TabsTrigger>}
-            </TabsList>
+            <div className="overflow-x-auto">
+              <TabsList className="flex w-max min-w-full sm:grid sm:w-full sm:grid-cols-7 sm:min-w-0">
+                <TabsTrigger value="sales" className="flex-shrink-0 px-3 sm:px-4">
+                  <span className="hidden sm:inline">Sales Trends</span>
+                  <span className="sm:hidden">Sales</span>
+                </TabsTrigger>
+                <TabsTrigger value="products" className="flex-shrink-0 px-3 sm:px-4">
+                  <span className="hidden sm:inline">Top Products</span>
+                  <span className="sm:hidden">Products</span>
+                </TabsTrigger>
+                <TabsTrigger value="customers" className="flex-shrink-0 px-3 sm:px-4">Customers</TabsTrigger>
+                <TabsTrigger value="insights" className="flex-shrink-0 px-3 sm:px-4">
+                  <span className="hidden sm:inline">Business Insights</span>
+                  <span className="sm:hidden">Insights</span>
+                </TabsTrigger>
+                <TabsTrigger value="loan-apply" className="flex-shrink-0 px-3 sm:px-4">
+                  <span className="hidden sm:inline">Apply for Loan</span>
+                  <span className="sm:hidden">Loan</span>
+                </TabsTrigger>
+                <TabsTrigger value="transactions" className="flex-shrink-0 px-3 sm:px-4">
+                  <span className="hidden sm:inline">Recent Activity</span>
+                  <span className="sm:hidden">Activity</span>
+                </TabsTrigger>
+                {loanStatus && (
+                  <TabsTrigger value="loans" className="flex-shrink-0 px-3 sm:px-4">
+                    <span className="hidden sm:inline">Loan Status</span>
+                    <span className="sm:hidden">Status</span>
+                  </TabsTrigger>
+                )}
+              </TabsList>
+            </div>
 
             <TabsContent value="sales">
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
