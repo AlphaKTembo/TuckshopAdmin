@@ -79,7 +79,9 @@ export function Sidebar() {
           </div>
           <div>
             <h1 className="text-lg font-semibold text-foreground">TuckShop Finance</h1>
-            <p className="text-sm text-muted-foreground">Admin Portal</p>
+            <p className="text-sm text-muted-foreground">
+              {user?.role === 'admin' ? 'Admin Portal' : 'Business Portal'}
+            </p>
           </div>
         </div>
       </div>
