@@ -214,7 +214,7 @@ export default function Loans() {
           } : undefined}
         />
         
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {/* Loan Application Section for Shop Owners */}
           {user?.role === 'shop_owner' && (
             <div className="mb-8">
@@ -272,7 +272,7 @@ export default function Loans() {
                     <p className="text-sm text-muted-foreground mb-4">
                       {loanEligibility?.reason || 'Build your sales history and improve your business performance to qualify for loans.'}
                     </p>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
                       <div className="text-center p-3 bg-white rounded-lg">
                         <TrendingUp className="w-8 h-8 text-blue-500 mx-auto mb-2" />
                         <div className="font-medium">Increase Sales</div>
@@ -524,13 +524,13 @@ export default function Loans() {
 
       {/* Loan Application Dialog */}
       <Dialog open={showApplicationDialog} onOpenChange={setShowApplicationDialog}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto mx-4 sm:mx-auto w-[calc(100vw-2rem)] sm:w-auto">
           <DialogHeader>
             <DialogTitle>Apply for Business Loan</DialogTitle>
           </DialogHeader>
           
           {loanEligibility && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
@@ -557,7 +557,7 @@ export default function Loans() {
 
                   {loanEligibility.isEligible && (
                     <div className="space-y-4">
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="text-center p-3 bg-blue-50 rounded-lg">
                           <div className="text-2xl font-bold text-blue-600">
                             {formatCurrency(loanEligibility.maxAmount)}
