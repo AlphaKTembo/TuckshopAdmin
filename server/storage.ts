@@ -1,0 +1,462 @@
+import { 
+  users, shops, transactions, products, saleItems, loans, loanRepayments, 
+  mobileMoneyConfigs, systemSettings,
+  type User, type InsertUser, type Shop, type InsertShop, 
+  type Transaction, type InsertTransaction, type Product, type InsertProduct,
+  type SaleItem, type InsertSaleItem, type Loan, type InsertLoan,
+  type LoanRepayment, type InsertLoanRepayment, type MobileMoneyConfig, 
+  type InsertMobileMoneyConfig, type SystemSetting, type InsertSystemSetting
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, desc, and, gte, lte, sum, count, avg, sql, or, like, asc } from "drizzle-orm";
+
+export interface IStorage {
+  // User management
+  getUser(id: string): Promise<User | undefined>;
+  getUserByUsername(username: string): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
+  createUser(user: InsertUser): Promise<User>;
+  updateUser(id: string, updates: Partial<InsertUser>): Promise<User>;
+
+  // Shop management
+  getShop(id: string): Promise<Shop | undefined>;
+  getShopsByOwner(ownerId: string): Promise<Shop[]>;
+  getAllShops(page?: number, limit?: number): Promise<{ shops: Shop[], total: number }>;
+  createShop(shop: InsertShop): Promise<Shop>;
+  updateShop(id: string, updates: Partial<InsertShop>): Promise<Shop>;
+  
+  // Transaction management
+  getTransaction(id: string): Promise<Transaction | undefined>;
+  getShopTransactions(shopId: string, page?: number, limit?: number): Promise<{ transactions: Transaction[], total: number }>;
+  getAllTransactions(page?: number, limit?: number): Promise<{ transactions: Transaction[], total: number }>;
+  createTransaction(transaction: InsertTransaction): Promise<Transaction>;
+  updateTransaction(id: string, updates: Partial<InsertTransaction>): Promise<Transaction>;
+  
+  // Product management
+  getProduct(id: string): Promise<Product | undefined>;
+  getShopProducts(shopId: string): Promise<Product[]>;
+  createProduct(product: InsertProduct): Promise<Product>;
+  updateProduct(id: string, updates: Partial<InsertProduct>): Promise<Product>;
+  deleteProduct(id: string): Promise<void>;
+  
+  // Sale items
+  createSaleItem(saleItem: InsertSaleItem): Promise<SaleItem>;
+  getTransactionSaleItems(transactionId: string): Promise<SaleItem[]>;
+  
+  // Loan management
+  getLoan(id: string): Promise<Loan | undefined>;
+  getShopLoans(shopId: string): Promise<Loan[]>;
+  getAllLoans(status?: string, page?: number, limit?: number): Promise<{ loans: Loan[], total: number }>;
+  createLoan(loan: InsertLoan): Promise<Loan>;
+  updateLoan(id: string, updates: Partial<InsertLoan>): Promise<Loan>;
+  
+  // Loan repayments
+  createLoanRepayment(repayment: InsertLoanRepayment): Promise<LoanRepayment>;
+  getLoanRepayments(loanId: string): Promise<LoanRepayment[]>;
+  
+  // Mobile money configs
+  getMobileMoneyConfig(operator: string): Promise<MobileMoneyConfig | undefined>;
+  getAllMobileMoneyConfigs(): Promise<MobileMoneyConfig[]>;
+  createMobileMoneyConfig(config: InsertMobileMoneyConfig): Promise<MobileMoneyConfig>;
+  updateMobileMoneyConfig(id: string, updates: Partial<InsertMobileMoneyConfig>): Promise<MobileMoneyConfig>;
+  
+  // System settings
+  getSystemSetting(key: string): Promise<SystemSetting | undefined>;
+  getAllSystemSettings(): Promise<SystemSetting[]>;
+  createSystemSetting(setting: InsertSystemSetting): Promise<SystemSetting>;
+  updateSystemSetting(key: string, value: string, updatedBy?: string): Promise<SystemSetting>;
+  
+  // Analytics and reporting
+  getDashboardMetrics(): Promise<{
+    totalShops: number;
+    activeShops: number;
+    totalLoans: string;
+    monthlyTransactions: number;
+    totalRevenue: string;
+    defaultRate: string;
+  }>;
+  getRevenueData(days: number): Promise<Array<{ date: string; revenue: string; transactions: number }>>;
+  getTopShopsByRevenue(limit?: number): Promise<Array<{ shop: Shop; revenue: string; transactions: number }>>;
+  getLoanStatsByStatus(): Promise<Array<{ status: string; count: number; amount: string }>>;
+}
+
+export class DatabaseStorage implements IStorage {
+  // User management
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user || undefined;
+  }
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user || undefined;
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const [user] = await db.insert(users).values({
+      ...insertUser,
+      updatedAt: new Date()
+    }).returning();
+    return user;
+  }
+
+  async updateUser(id: string, updates: Partial<InsertUser>): Promise<User> {
+    const [user] = await db.update(users)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(users.id, id))
+      .returning();
+    return user;
+  }
+
+  // Shop management
+  async getShop(id: string): Promise<Shop | undefined> {
+    const [shop] = await db.select().from(shops).where(eq(shops.id, id));
+    return shop || undefined;
+  }
+
+  async getShopsByOwner(ownerId: string): Promise<Shop[]> {
+    return await db.select().from(shops).where(eq(shops.ownerId, ownerId));
+  }
+
+  async getAllShops(page = 1, limit = 20): Promise<{ shops: Shop[], total: number }> {
+    const offset = (page - 1) * limit;
+    
+    const [shopsResult, totalResult] = await Promise.all([
+      db.select().from(shops).limit(limit).offset(offset).orderBy(desc(shops.createdAt)),
+      db.select({ count: count() }).from(shops)
+    ]);
+    
+    return { shops: shopsResult, total: totalResult[0].count };
+  }
+
+  async createShop(insertShop: InsertShop): Promise<Shop> {
+    const [shop] = await db.insert(shops).values({
+      ...insertShop,
+      updatedAt: new Date()
+    }).returning();
+    return shop;
+  }
+
+  async updateShop(id: string, updates: Partial<InsertShop>): Promise<Shop> {
+    const [shop] = await db.update(shops)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(shops.id, id))
+      .returning();
+    return shop;
+  }
+
+  // Transaction management
+  async getTransaction(id: string): Promise<Transaction | undefined> {
+    const [transaction] = await db.select().from(transactions).where(eq(transactions.id, id));
+    return transaction || undefined;
+  }
+
+  async getShopTransactions(shopId: string, page = 1, limit = 20): Promise<{ transactions: Transaction[], total: number }> {
+    const offset = (page - 1) * limit;
+    
+    const [transactionsResult, totalResult] = await Promise.all([
+      db.select().from(transactions)
+        .where(eq(transactions.shopId, shopId))
+        .limit(limit)
+        .offset(offset)
+        .orderBy(desc(transactions.createdAt)),
+      db.select({ count: count() }).from(transactions).where(eq(transactions.shopId, shopId))
+    ]);
+    
+    return { transactions: transactionsResult, total: totalResult[0].count };
+  }
+
+  async getAllTransactions(page = 1, limit = 20): Promise<{ transactions: Transaction[], total: number }> {
+    const offset = (page - 1) * limit;
+    
+    const [transactionsResult, totalResult] = await Promise.all([
+      db.select().from(transactions)
+        .limit(limit)
+        .offset(offset)
+        .orderBy(desc(transactions.createdAt)),
+      db.select({ count: count() }).from(transactions)
+    ]);
+    
+    return { transactions: transactionsResult, total: totalResult[0].count };
+  }
+
+  async createTransaction(insertTransaction: InsertTransaction): Promise<Transaction> {
+    const [transaction] = await db.insert(transactions).values(insertTransaction).returning();
+    return transaction;
+  }
+
+  async updateTransaction(id: string, updates: Partial<InsertTransaction>): Promise<Transaction> {
+    const [transaction] = await db.update(transactions)
+      .set(updates)
+      .where(eq(transactions.id, id))
+      .returning();
+    return transaction;
+  }
+
+  // Product management
+  async getProduct(id: string): Promise<Product | undefined> {
+    const [product] = await db.select().from(products).where(eq(products.id, id));
+    return product || undefined;
+  }
+
+  async getShopProducts(shopId: string): Promise<Product[]> {
+    return await db.select().from(products)
+      .where(and(eq(products.shopId, shopId), eq(products.isActive, true)))
+      .orderBy(asc(products.name));
+  }
+
+  async createProduct(insertProduct: InsertProduct): Promise<Product> {
+    const [product] = await db.insert(products).values({
+      ...insertProduct,
+      updatedAt: new Date()
+    }).returning();
+    return product;
+  }
+
+  async updateProduct(id: string, updates: Partial<InsertProduct>): Promise<Product> {
+    const [product] = await db.update(products)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(products.id, id))
+      .returning();
+    return product;
+  }
+
+  async deleteProduct(id: string): Promise<void> {
+    await db.update(products)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(eq(products.id, id));
+  }
+
+  // Sale items
+  async createSaleItem(insertSaleItem: InsertSaleItem): Promise<SaleItem> {
+    const [saleItem] = await db.insert(saleItems).values(insertSaleItem).returning();
+    return saleItem;
+  }
+
+  async getTransactionSaleItems(transactionId: string): Promise<SaleItem[]> {
+    return await db.select().from(saleItems).where(eq(saleItems.transactionId, transactionId));
+  }
+
+  // Loan management
+  async getLoan(id: string): Promise<Loan | undefined> {
+    const [loan] = await db.select().from(loans).where(eq(loans.id, id));
+    return loan || undefined;
+  }
+
+  async getShopLoans(shopId: string): Promise<Loan[]> {
+    return await db.select().from(loans)
+      .where(eq(loans.shopId, shopId))
+      .orderBy(desc(loans.createdAt));
+  }
+
+  async getAllLoans(status?: string, page = 1, limit = 20): Promise<{ loans: Loan[], total: number }> {
+    const offset = (page - 1) * limit;
+    
+    const whereCondition = status ? eq(loans.status, status as any) : undefined;
+    
+    const [loansResult, totalResult] = await Promise.all([
+      db.select().from(loans)
+        .where(whereCondition)
+        .limit(limit)
+        .offset(offset)
+        .orderBy(desc(loans.createdAt)),
+      db.select({ count: count() }).from(loans).where(whereCondition)
+    ]);
+    
+    return { loans: loansResult, total: totalResult[0].count };
+  }
+
+  async createLoan(insertLoan: InsertLoan): Promise<Loan> {
+    const [loan] = await db.insert(loans).values({
+      ...insertLoan,
+      updatedAt: new Date()
+    }).returning();
+    return loan;
+  }
+
+  async updateLoan(id: string, updates: Partial<InsertLoan>): Promise<Loan> {
+    const [loan] = await db.update(loans)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(loans.id, id))
+      .returning();
+    return loan;
+  }
+
+  // Loan repayments
+  async createLoanRepayment(insertRepayment: InsertLoanRepayment): Promise<LoanRepayment> {
+    const [repayment] = await db.insert(loanRepayments).values(insertRepayment).returning();
+    return repayment;
+  }
+
+  async getLoanRepayments(loanId: string): Promise<LoanRepayment[]> {
+    return await db.select().from(loanRepayments)
+      .where(eq(loanRepayments.loanId, loanId))
+      .orderBy(desc(loanRepayments.repaymentDate));
+  }
+
+  // Mobile money configs
+  async getMobileMoneyConfig(operator: string): Promise<MobileMoneyConfig | undefined> {
+    const [config] = await db.select().from(mobileMoneyConfigs)
+      .where(eq(mobileMoneyConfigs.operator, operator as any));
+    return config || undefined;
+  }
+
+  async getAllMobileMoneyConfigs(): Promise<MobileMoneyConfig[]> {
+    return await db.select().from(mobileMoneyConfigs).where(eq(mobileMoneyConfigs.isActive, true));
+  }
+
+  async createMobileMoneyConfig(insertConfig: InsertMobileMoneyConfig): Promise<MobileMoneyConfig> {
+    const [config] = await db.insert(mobileMoneyConfigs).values({
+      ...insertConfig,
+      updatedAt: new Date()
+    }).returning();
+    return config;
+  }
+
+  async updateMobileMoneyConfig(id: string, updates: Partial<InsertMobileMoneyConfig>): Promise<MobileMoneyConfig> {
+    const [config] = await db.update(mobileMoneyConfigs)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(mobileMoneyConfigs.id, id))
+      .returning();
+    return config;
+  }
+
+  // System settings
+  async getSystemSetting(key: string): Promise<SystemSetting | undefined> {
+    const [setting] = await db.select().from(systemSettings).where(eq(systemSettings.key, key));
+    return setting || undefined;
+  }
+
+  async getAllSystemSettings(): Promise<SystemSetting[]> {
+    return await db.select().from(systemSettings).orderBy(asc(systemSettings.category), asc(systemSettings.key));
+  }
+
+  async createSystemSetting(insertSetting: InsertSystemSetting): Promise<SystemSetting> {
+    const [setting] = await db.insert(systemSettings).values({
+      ...insertSetting,
+      updatedAt: new Date()
+    }).returning();
+    return setting;
+  }
+
+  async updateSystemSetting(key: string, value: string, updatedBy?: string): Promise<SystemSetting> {
+    const [setting] = await db.update(systemSettings)
+      .set({ value, updatedBy, updatedAt: new Date() })
+      .where(eq(systemSettings.key, key))
+      .returning();
+    return setting;
+  }
+
+  // Analytics and reporting
+  async getDashboardMetrics(): Promise<{
+    totalShops: number;
+    activeShops: number;
+    totalLoans: string;
+    monthlyTransactions: number;
+    totalRevenue: string;
+    defaultRate: string;
+  }> {
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    
+    const [
+      totalShopsResult,
+      activeShopsResult,
+      totalLoansResult,
+      monthlyTransactionsResult,
+      totalRevenueResult,
+      defaultedLoansResult,
+      allLoansResult
+    ] = await Promise.all([
+      db.select({ count: count() }).from(shops),
+      db.select({ count: count() }).from(shops).where(eq(shops.status, 'active')),
+      db.select({ sum: sum(loans.amount) }).from(loans).where(eq(loans.status, 'disbursed')),
+      db.select({ count: count() }).from(transactions).where(gte(transactions.createdAt, monthStart)),
+      db.select({ sum: sum(transactions.amount) }).from(transactions).where(eq(transactions.status, 'completed')),
+      db.select({ count: count() }).from(loans).where(eq(loans.status, 'defaulted')),
+      db.select({ count: count() }).from(loans)
+    ]);
+
+    const totalLoans = Number(totalLoansResult[0].sum || 0);
+    const defaultedLoans = defaultedLoansResult[0].count;
+    const allLoansCount = allLoansResult[0].count;
+    const defaultRate = allLoansCount > 0 ? ((defaultedLoans / allLoansCount) * 100).toFixed(1) : '0.0';
+
+    return {
+      totalShops: totalShopsResult[0].count,
+      activeShops: activeShopsResult[0].count,
+      totalLoans: totalLoans.toFixed(2),
+      monthlyTransactions: monthlyTransactionsResult[0].count,
+      totalRevenue: (Number(totalRevenueResult[0].sum || 0)).toFixed(2),
+      defaultRate
+    };
+  }
+
+  async getRevenueData(days: number): Promise<Array<{ date: string; revenue: string; transactions: number }>> {
+    const endDate = new Date();
+    const startDate = new Date();
+    startDate.setDate(endDate.getDate() - days);
+
+    const result = await db.select({
+      date: sql<string>`DATE(${transactions.createdAt})`,
+      revenue: sum(transactions.amount),
+      transactions: count(transactions.id)
+    }).from(transactions)
+      .where(
+        and(
+          gte(transactions.createdAt, startDate),
+          lte(transactions.createdAt, endDate),
+          eq(transactions.status, 'completed')
+        )
+      )
+      .groupBy(sql`DATE(${transactions.createdAt})`)
+      .orderBy(sql`DATE(${transactions.createdAt})`);
+
+    return result.map(row => ({
+      date: row.date,
+      revenue: (Number(row.revenue || 0)).toFixed(2),
+      transactions: row.transactions
+    }));
+  }
+
+  async getTopShopsByRevenue(limit = 10): Promise<Array<{ shop: Shop; revenue: string; transactions: number }>> {
+    const result = await db.select({
+      shop: shops,
+      revenue: sum(transactions.amount),
+      transactions: count(transactions.id)
+    }).from(shops)
+      .leftJoin(transactions, eq(shops.id, transactions.shopId))
+      .where(eq(transactions.status, 'completed'))
+      .groupBy(shops.id)
+      .orderBy(desc(sum(transactions.amount)))
+      .limit(limit);
+
+    return result.map(row => ({
+      shop: row.shop,
+      revenue: (Number(row.revenue || 0)).toFixed(2),
+      transactions: row.transactions
+    }));
+  }
+
+  async getLoanStatsByStatus(): Promise<Array<{ status: string; count: number; amount: string }>> {
+    const result = await db.select({
+      status: loans.status,
+      count: count(loans.id),
+      amount: sum(loans.amount)
+    }).from(loans)
+      .groupBy(loans.status);
+
+    return result.map(row => ({
+      status: row.status,
+      count: row.count,
+      amount: (Number(row.amount || 0)).toFixed(2)
+    }));
+  }
+}
+
+export const storage = new DatabaseStorage();

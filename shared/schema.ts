@@ -1,0 +1,232 @@
+import { sql, relations } from "drizzle-orm";
+import { pgTable, text, varchar, integer, decimal, timestamp, boolean, jsonb, pgEnum } from "drizzle-orm/pg-core";
+import { createInsertSchema, createSelectSchema } from "drizzle-zod";
+import { z } from "zod";
+
+// Enums
+export const userRoleEnum = pgEnum('user_role', ['admin', 'shop_owner']);
+export const transactionTypeEnum = pgEnum('transaction_type', ['sale', 'airtime', 'data', 'mobile_money']);
+export const transactionStatusEnum = pgEnum('transaction_status', ['pending', 'completed', 'failed', 'refunded']);
+export const loanStatusEnum = pgEnum('loan_status', ['pending', 'approved', 'disbursed', 'repaying', 'completed', 'defaulted']);
+export const shopStatusEnum = pgEnum('shop_status', ['pending_kyc', 'active', 'suspended', 'inactive']);
+export const paymentMethodEnum = pgEnum('payment_method', ['cash', 'mobile_money', 'card', 'credit']);
+export const mobileOperatorEnum = pgEnum('mobile_operator', ['ecocash', 'onemoney', 'airtel_money', 'mtn_mobile_money']);
+
+// Users table
+export const users = pgTable("users", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  username: text("username").notNull().unique(),
+  email: text("email").notNull().unique(),
+  password: text("password").notNull(),
+  role: userRoleEnum("role").notNull().default('shop_owner'),
+  firstName: text("first_name"),
+  lastName: text("last_name"),
+  phone: text("phone"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
+});
+
+// Shops table
+export const shops = pgTable("shops", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  ownerId: varchar("owner_id").notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text("name").notNull(),
+  description: text("description"),
+  address: text("address").notNull(),
+  city: text("city").notNull(),
+  country: text("country").notNull(),
+  phone: text("phone"),
+  status: shopStatusEnum("status").notNull().default('pending_kyc'),
+  kycDocuments: jsonb("kyc_documents"),
+  businessLicense: text("business_license"),
+  taxId: text("tax_id"),
+  commission: decimal("commission", { precision: 5, scale: 4 }).default('0.0250'), // 2.5% default
+  creditLimit: decimal("credit_limit", { precision: 15, scale: 2 }).default('0.00'),
+  currentDebt: decimal("current_debt", { precision: 15, scale: 2 }).default('0.00'),
+  totalSales: decimal("total_sales", { precision: 15, scale: 2 }).default('0.00'),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
+});
+
+// Transactions table
+export const transactions = pgTable("transactions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  shopId: varchar("shop_id").notNull().references(() => shops.id, { onDelete: 'cascade' }),
+  type: transactionTypeEnum("type").notNull(),
+  amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+  commission: decimal("commission", { precision: 15, scale: 2 }).default('0.00'),
+  paymentMethod: paymentMethodEnum("payment_method").notNull(),
+  mobileOperator: mobileOperatorEnum("mobile_operator"),
+  customerPhone: text("customer_phone"),
+  reference: text("reference").unique(),
+  description: text("description"),
+  status: transactionStatusEnum("status").notNull().default('pending'),
+  metadata: jsonb("metadata"),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  completedAt: timestamp("completed_at")
+});
+
+// Products table for inventory management
+export const products = pgTable("products", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  shopId: varchar("shop_id").notNull().references(() => shops.id, { onDelete: 'cascade' }),
+  name: text("name").notNull(),
+  description: text("description"),
+  barcode: text("barcode"),
+  category: text("category"),
+  costPrice: decimal("cost_price", { precision: 10, scale: 2 }),
+  sellingPrice: decimal("selling_price", { precision: 10, scale: 2 }).notNull(),
+  stockQuantity: integer("stock_quantity").default(0),
+  lowStockThreshold: integer("low_stock_threshold").default(10),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
+});
+
+// Sale items table for detailed transaction records
+export const saleItems = pgTable("sale_items", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  transactionId: varchar("transaction_id").notNull().references(() => transactions.id, { onDelete: 'cascade' }),
+  productId: varchar("product_id").references(() => products.id),
+  productName: text("product_name").notNull(),
+  quantity: integer("quantity").notNull(),
+  unitPrice: decimal("unit_price", { precision: 10, scale: 2 }).notNull(),
+  totalPrice: decimal("total_price", { precision: 10, scale: 2 }).notNull(),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull()
+});
+
+// Loans table
+export const loans = pgTable("loans", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  shopId: varchar("shop_id").notNull().references(() => shops.id, { onDelete: 'cascade' }),
+  amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+  interestRate: decimal("interest_rate", { precision: 5, scale: 4 }).notNull(), // Annual percentage rate
+  termDays: integer("term_days").notNull(), // Loan term in days
+  status: loanStatusEnum("status").notNull().default('pending'),
+  applicationDate: timestamp("application_date").default(sql`now()`).notNull(),
+  approvalDate: timestamp("approval_date"),
+  disbursementDate: timestamp("disbursement_date"),
+  dueDate: timestamp("due_date"),
+  repaidAmount: decimal("repaid_amount", { precision: 15, scale: 2 }).default('0.00'),
+  totalAmount: decimal("total_amount", { precision: 15, scale: 2 }).notNull(), // Principal + interest
+  riskScore: decimal("risk_score", { precision: 5, scale: 2 }),
+  repaymentSource: text("repayment_source").default('auto_deduction'), // auto_deduction, manual
+  notes: text("notes"),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
+});
+
+// Loan repayments table
+export const loanRepayments = pgTable("loan_repayments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  loanId: varchar("loan_id").notNull().references(() => loans.id, { onDelete: 'cascade' }),
+  amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+  transactionId: varchar("transaction_id").references(() => transactions.id),
+  repaymentDate: timestamp("repayment_date").default(sql`now()`).notNull(),
+  method: text("method").notNull(), // auto_deduction, manual_payment
+  reference: text("reference"),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull()
+});
+
+// Mobile money configurations
+export const mobileMoneyConfigs = pgTable("mobile_money_configs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  operator: mobileOperatorEnum("operator").notNull().unique(),
+  apiEndpoint: text("api_endpoint").notNull(),
+  apiKey: text("api_key").notNull(),
+  secretKey: text("secret_key").notNull(),
+  commission: decimal("commission", { precision: 5, scale: 4 }).notNull(),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
+});
+
+// System settings
+export const systemSettings = pgTable("system_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  key: text("key").notNull().unique(),
+  value: text("value").notNull(),
+  description: text("description"),
+  category: text("category").default('general'),
+  updatedBy: varchar("updated_by").references(() => users.id),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
+});
+
+// Relations
+export const usersRelations = relations(users, ({ many, one }) => ({
+  shops: many(shops),
+}));
+
+export const shopsRelations = relations(shops, ({ one, many }) => ({
+  owner: one(users, { fields: [shops.ownerId], references: [users.id] }),
+  transactions: many(transactions),
+  products: many(products),
+  loans: many(loans),
+}));
+
+export const transactionsRelations = relations(transactions, ({ one, many }) => ({
+  shop: one(shops, { fields: [transactions.shopId], references: [shops.id] }),
+  saleItems: many(saleItems),
+  repayment: one(loanRepayments, { fields: [transactions.id], references: [loanRepayments.transactionId] }),
+}));
+
+export const productsRelations = relations(products, ({ one, many }) => ({
+  shop: one(shops, { fields: [products.shopId], references: [shops.id] }),
+  saleItems: many(saleItems),
+}));
+
+export const saleItemsRelations = relations(saleItems, ({ one }) => ({
+  transaction: one(transactions, { fields: [saleItems.transactionId], references: [transactions.id] }),
+  product: one(products, { fields: [saleItems.productId], references: [products.id] }),
+}));
+
+export const loansRelations = relations(loans, ({ one, many }) => ({
+  shop: one(shops, { fields: [loans.shopId], references: [shops.id] }),
+  repayments: many(loanRepayments),
+}));
+
+export const loanRepaymentsRelations = relations(loanRepayments, ({ one }) => ({
+  loan: one(loans, { fields: [loanRepayments.loanId], references: [loans.id] }),
+  transaction: one(transactions, { fields: [loanRepayments.transactionId], references: [transactions.id] }),
+}));
+
+// Insert schemas
+export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertShopSchema = createInsertSchema(shops).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertTransactionSchema = createInsertSchema(transactions).omit({ id: true, createdAt: true });
+export const insertProductSchema = createInsertSchema(products).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertSaleItemSchema = createInsertSchema(saleItems).omit({ id: true, createdAt: true });
+export const insertLoanSchema = createInsertSchema(loans).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertLoanRepaymentSchema = createInsertSchema(loanRepayments).omit({ id: true, createdAt: true });
+export const insertMobileMoneyConfigSchema = createInsertSchema(mobileMoneyConfigs).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertSystemSettingSchema = createInsertSchema(systemSettings).omit({ id: true, createdAt: true, updatedAt: true });
+
+// Types
+export type InsertUser = z.infer<typeof insertUserSchema>;
+export type User = typeof users.$inferSelect;
+export type InsertShop = z.infer<typeof insertShopSchema>;
+export type Shop = typeof shops.$inferSelect;
+export type InsertTransaction = z.infer<typeof insertTransactionSchema>;
+export type Transaction = typeof transactions.$inferSelect;
+export type InsertProduct = z.infer<typeof insertProductSchema>;
+export type Product = typeof products.$inferSelect;
+export type InsertSaleItem = z.infer<typeof insertSaleItemSchema>;
+export type SaleItem = typeof saleItems.$inferSelect;
+export type InsertLoan = z.infer<typeof insertLoanSchema>;
+export type Loan = typeof loans.$inferSelect;
+export type InsertLoanRepayment = z.infer<typeof insertLoanRepaymentSchema>;
+export type LoanRepayment = typeof loanRepayments.$inferSelect;
+export type InsertMobileMoneyConfig = z.infer<typeof insertMobileMoneyConfigSchema>;
+export type MobileMoneyConfig = typeof mobileMoneyConfigs.$inferSelect;
+export type InsertSystemSetting = z.infer<typeof insertSystemSettingSchema>;
+export type SystemSetting = typeof systemSettings.$inferSelect;
+
+// Additional schemas for auth
+export const loginSchema = z.object({
+  username: z.string().min(1, "Username is required"),
+  password: z.string().min(1, "Password is required"),
+});
+
+export type LoginRequest = z.infer<typeof loginSchema>;
