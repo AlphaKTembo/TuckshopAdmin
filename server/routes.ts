@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { 
   insertUserSchema, insertShopSchema, insertTransactionSchema, 
-  insertProductSchema, insertLoanSchema, loginSchema 
+  insertProductSchema, insertLoanSchema, insertExpenseSchema, loginSchema 
 } from "@shared/schema";
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
@@ -1449,6 +1449,213 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(branchAnalytics);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch branch analytics summary" });
+    }
+  });
+
+  // Expense routes
+  app.get("/api/expenses", authenticateToken, async (req, res) => {
+    try {
+      const { page = 1, limit = 20, shopId, branchId, category, startDate, endDate } = req.query;
+      
+      // For shop owners, restrict to their shops
+      if (req.user?.role === 'shop_owner') {
+        const userShops = await storage.getShopsByOwner(req.user.userId);
+        const validShopId = userShops.find(shop => shop.id === shopId)?.id || userShops[0]?.id;
+        
+        if (!validShopId) {
+          return res.status(403).json({ message: "No shop access" });
+        }
+        
+        if (category) {
+          const expenses = await storage.getExpensesByCategory(validShopId, category as string);
+          return res.json({ expenses, total: expenses.length });
+        }
+        
+        if (startDate && endDate) {
+          const expenses = await storage.getExpensesByDateRange(
+            validShopId,
+            new Date(startDate as string),
+            new Date(endDate as string)
+          );
+          return res.json({ expenses, total: expenses.length });
+        }
+        
+        if (branchId) {
+          const result = await storage.getBranchExpenses(branchId as string, Number(page), Number(limit));
+          return res.json(result);
+        }
+        
+        const result = await storage.getShopExpenses(validShopId, Number(page), Number(limit));
+        return res.json(result);
+      }
+      
+      // Admin can access all expenses
+      if (shopId) {
+        const result = await storage.getShopExpenses(shopId as string, Number(page), Number(limit));
+        return res.json(result);
+      }
+      
+      return res.status(400).json({ message: "Shop ID required" });
+    } catch (error) {
+      console.error("Error fetching expenses:", error);
+      res.status(500).json({ message: "Failed to fetch expenses" });
+    }
+  });
+
+  app.post("/api/expenses", authenticateToken, async (req, res) => {
+    try {
+      const expenseData = insertExpenseSchema.parse(req.body);
+      
+      // For shop owners, ensure they can only create expenses for their shops
+      if (req.user?.role === 'shop_owner') {
+        const userShops = await storage.getShopsByOwner(req.user.userId);
+        const hasAccess = userShops.some(shop => shop.id === expenseData.shopId);
+        
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Cannot create expense for this shop" });
+        }
+      }
+      
+      const expense = await storage.createExpense({
+        ...expenseData,
+        createdBy: req.user?.userId
+      });
+      
+      res.status(201).json(expense);
+    } catch (error) {
+      console.error("Error creating expense:", error);
+      res.status(400).json({ message: "Invalid expense data" });
+    }
+  });
+
+  app.put("/api/expenses/:id", authenticateToken, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updates = insertExpenseSchema.partial().parse(req.body);
+      
+      // Check if expense exists and user has access
+      const existingExpense = await storage.getExpense(id);
+      if (!existingExpense) {
+        return res.status(404).json({ message: "Expense not found" });
+      }
+      
+      // For shop owners, ensure they can only edit their shop expenses
+      if (req.user?.role === 'shop_owner') {
+        const userShops = await storage.getShopsByOwner(req.user.userId);
+        const hasAccess = userShops.some(shop => shop.id === existingExpense.shopId);
+        
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Cannot edit this expense" });
+        }
+      }
+      
+      const expense = await storage.updateExpense(id, updates);
+      res.json(expense);
+    } catch (error) {
+      console.error("Error updating expense:", error);
+      res.status(400).json({ message: "Invalid expense data" });
+    }
+  });
+
+  app.delete("/api/expenses/:id", authenticateToken, async (req, res) => {
+    try {
+      const { id } = req.params;
+      
+      // Check if expense exists and user has access
+      const existingExpense = await storage.getExpense(id);
+      if (!existingExpense) {
+        return res.status(404).json({ message: "Expense not found" });
+      }
+      
+      // For shop owners, ensure they can only delete their shop expenses
+      if (req.user?.role === 'shop_owner') {
+        const userShops = await storage.getShopsByOwner(req.user.userId);
+        const hasAccess = userShops.some(shop => shop.id === existingExpense.shopId);
+        
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Cannot delete this expense" });
+        }
+      }
+      
+      await storage.deleteExpense(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting expense:", error);
+      res.status(500).json({ message: "Failed to delete expense" });
+    }
+  });
+
+  // Enhanced analytics with profit calculations
+  app.get("/api/analytics/profit", authenticateToken, async (req, res) => {
+    try {
+      const { shopId, period = 'month' } = req.query;
+      
+      // For shop owners, restrict to their shops
+      let targetShopId = shopId as string;
+      if (req.user?.role === 'shop_owner') {
+        const userShops = await storage.getShopsByOwner(req.user.userId);
+        targetShopId = userShops[0]?.id;
+        
+        if (!targetShopId) {
+          return res.status(403).json({ message: "No shop access" });
+        }
+      }
+      
+      if (!targetShopId) {
+        return res.status(400).json({ message: "Shop ID required" });
+      }
+      
+      // Calculate date range based on period
+      const endDate = new Date();
+      const startDate = new Date();
+      if (period === 'week') {
+        startDate.setDate(endDate.getDate() - 7);
+      } else if (period === 'month') {
+        startDate.setMonth(endDate.getMonth() - 1);
+      } else if (period === 'year') {
+        startDate.setFullYear(endDate.getFullYear() - 1);
+      }
+      
+      // Get transactions with sale items for profit calculation
+      const { transactions } = await storage.getShopTransactions(targetShopId, 1, 1000);
+      const filteredTransactions = transactions.filter(t => 
+        new Date(t.createdAt) >= startDate && 
+        new Date(t.createdAt) <= endDate &&
+        t.type === 'sale' &&
+        t.status === 'completed'
+      );
+      
+      // Calculate revenue from sales
+      const totalRevenue = filteredTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
+      
+      // Get expenses for the period
+      const expenses = await storage.getExpensesByDateRange(targetShopId, startDate, endDate);
+      const totalExpenses = expenses.reduce((sum, e) => sum + Number(e.amount), 0);
+      
+      // Calculate gross profit (we'll enhance this when sale items have cost data)
+      const grossProfit = totalRevenue * 0.3; // Assuming 30% margin for now
+      const netProfit = grossProfit - totalExpenses;
+      
+      // Group expenses by category
+      const expensesByCategory = expenses.reduce((acc, expense) => {
+        acc[expense.category] = (acc[expense.category] || 0) + Number(expense.amount);
+        return acc;
+      }, {} as Record<string, number>);
+      
+      res.json({
+        period,
+        totalRevenue,
+        totalExpenses,
+        grossProfit,
+        netProfit,
+        profitMargin: totalRevenue > 0 ? (netProfit / totalRevenue) * 100 : 0,
+        expensesByCategory,
+        transactionCount: filteredTransactions.length,
+        expenseCount: expenses.length
+      });
+    } catch (error) {
+      console.error("Error calculating profit analytics:", error);
+      res.status(500).json({ message: "Failed to calculate profit analytics" });
     }
   });
 

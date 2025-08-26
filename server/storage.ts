@@ -1,11 +1,12 @@
 import { 
   users, shops, branches, transactions, products, saleItems, loans, loanRepayments, 
-  mobileMoneyConfigs, systemSettings,
+  mobileMoneyConfigs, systemSettings, expenses,
   type User, type InsertUser, type Shop, type InsertShop, type Branch, type InsertBranch,
   type Transaction, type InsertTransaction, type Product, type InsertProduct,
   type SaleItem, type InsertSaleItem, type Loan, type InsertLoan,
   type LoanRepayment, type InsertLoanRepayment, type MobileMoneyConfig, 
-  type InsertMobileMoneyConfig, type SystemSetting, type InsertSystemSetting
+  type InsertMobileMoneyConfig, type SystemSetting, type InsertSystemSetting,
+  type Expense, type InsertExpense
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, gte, lte, sum, count, avg, sql, or, like, asc } from "drizzle-orm";
@@ -54,6 +55,16 @@ export interface IStorage {
   // Sale items
   createSaleItem(saleItem: InsertSaleItem): Promise<SaleItem>;
   getTransactionSaleItems(transactionId: string): Promise<SaleItem[]>;
+  
+  // Expense management
+  getExpense(id: string): Promise<Expense | undefined>;
+  getShopExpenses(shopId: string, page?: number, limit?: number): Promise<{ expenses: Expense[], total: number }>;
+  getBranchExpenses(branchId: string, page?: number, limit?: number): Promise<{ expenses: Expense[], total: number }>;
+  createExpense(expense: InsertExpense): Promise<Expense>;
+  updateExpense(id: string, updates: Partial<InsertExpense>): Promise<Expense>;
+  deleteExpense(id: string): Promise<void>;
+  getExpensesByDateRange(shopId: string, startDate: Date, endDate: Date): Promise<Expense[]>;
+  getExpensesByCategory(shopId: string, category: string): Promise<Expense[]>;
   
   // Loan management
   getLoan(id: string): Promise<Loan | undefined>;
@@ -563,6 +574,85 @@ export class DatabaseStorage implements IStorage {
       count: row.count,
       amount: (Number(row.amount || 0)).toFixed(2)
     }));
+  }
+
+  // Expense management
+  async getExpense(id: string): Promise<Expense | undefined> {
+    const [expense] = await db.select().from(expenses).where(eq(expenses.id, id));
+    return expense || undefined;
+  }
+
+  async getShopExpenses(shopId: string, page = 1, limit = 20): Promise<{ expenses: Expense[], total: number }> {
+    const offset = (page - 1) * limit;
+    
+    const [expensesResult, totalResult] = await Promise.all([
+      db.select().from(expenses)
+        .where(eq(expenses.shopId, shopId))
+        .limit(limit)
+        .offset(offset)
+        .orderBy(desc(expenses.date)),
+      db.select({ count: count() }).from(expenses).where(eq(expenses.shopId, shopId))
+    ]);
+    
+    return { expenses: expensesResult, total: totalResult[0].count };
+  }
+
+  async getBranchExpenses(branchId: string, page = 1, limit = 20): Promise<{ expenses: Expense[], total: number }> {
+    const offset = (page - 1) * limit;
+    
+    const [expensesResult, totalResult] = await Promise.all([
+      db.select().from(expenses)
+        .where(eq(expenses.branchId, branchId))
+        .limit(limit)
+        .offset(offset)
+        .orderBy(desc(expenses.date)),
+      db.select({ count: count() }).from(expenses).where(eq(expenses.branchId, branchId))
+    ]);
+    
+    return { expenses: expensesResult, total: totalResult[0].count };
+  }
+
+  async createExpense(insertExpense: InsertExpense): Promise<Expense> {
+    const [expense] = await db.insert(expenses).values({
+      ...insertExpense,
+      updatedAt: new Date()
+    }).returning();
+    return expense;
+  }
+
+  async updateExpense(id: string, updates: Partial<InsertExpense>): Promise<Expense> {
+    const [expense] = await db.update(expenses)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(expenses.id, id))
+      .returning();
+    return expense;
+  }
+
+  async deleteExpense(id: string): Promise<void> {
+    await db.delete(expenses).where(eq(expenses.id, id));
+  }
+
+  async getExpensesByDateRange(shopId: string, startDate: Date, endDate: Date): Promise<Expense[]> {
+    return await db.select().from(expenses)
+      .where(
+        and(
+          eq(expenses.shopId, shopId),
+          gte(expenses.date, startDate),
+          lte(expenses.date, endDate)
+        )
+      )
+      .orderBy(desc(expenses.date));
+  }
+
+  async getExpensesByCategory(shopId: string, category: string): Promise<Expense[]> {
+    return await db.select().from(expenses)
+      .where(
+        and(
+          eq(expenses.shopId, shopId),
+          sql`${expenses.category} = ${category}`
+        )
+      )
+      .orderBy(desc(expenses.date));
   }
 }
 

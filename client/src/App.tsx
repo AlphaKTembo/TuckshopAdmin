@@ -11,6 +11,7 @@ import Branches from "@/pages/branches";
 import Loans from "@/pages/loans";
 import Transactions from "@/pages/transactions";
 import AirtimeData from "@/pages/airtime-data";
+import Expenses from "@/pages/expenses";
 import Users from "@/pages/users";
 import Analytics from "@/pages/analytics";
 import Settings from "@/pages/settings";
@@ -65,6 +66,7 @@ function Router() {
       <Route path="/loans" component={() => <ProtectedRoute component={Loans} />} />
       <Route path="/transactions" component={() => <ProtectedRoute component={Transactions} />} />
       <Route path="/airtime-data" component={() => <ProtectedRoute component={AirtimeData} />} />
+      <Route path="/expenses" component={() => <ProtectedRoute component={Expenses} />} />
       <Route path="/users" component={() => <ProtectedRoute component={Users} adminOnly={true} />} />
       <Route path="/analytics" component={() => <ProtectedRoute component={Analytics} adminOnly={true} />} />
       <Route path="/settings" component={() => <ProtectedRoute component={Settings} adminOnly={true} />} />

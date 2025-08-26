@@ -12,6 +12,7 @@ export const shopStatusEnum = pgEnum('shop_status', ['pending_kyc', 'active', 's
 export const branchStatusEnum = pgEnum('branch_status', ['active', 'inactive', 'suspended']);
 export const paymentMethodEnum = pgEnum('payment_method', ['cash', 'mobile_money', 'card', 'credit']);
 export const mobileOperatorEnum = pgEnum('mobile_operator', ['ecocash', 'onemoney', 'airtel_money', 'mtn_mobile_money']);
+export const expenseTypeEnum = pgEnum('expense_type', ['rent', 'utilities', 'inventory', 'salaries', 'marketing', 'maintenance', 'transport', 'supplies', 'other']);
 
 // Users table
 export const users = pgTable("users", {
@@ -115,8 +116,26 @@ export const saleItems = pgTable("sale_items", {
   productName: text("product_name").notNull(),
   quantity: integer("quantity").notNull(),
   unitPrice: decimal("unit_price", { precision: 10, scale: 2 }).notNull(),
+  unitCost: decimal("unit_cost", { precision: 10, scale: 2 }), // For profit calculation
   totalPrice: decimal("total_price", { precision: 10, scale: 2 }).notNull(),
+  totalCost: decimal("total_cost", { precision: 10, scale: 2 }), // For profit calculation
   createdAt: timestamp("created_at").default(sql`now()`).notNull()
+});
+
+// Expenses table for business expense tracking
+export const expenses = pgTable("expenses", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  shopId: varchar("shop_id").notNull().references(() => shops.id, { onDelete: 'cascade' }),
+  branchId: varchar("branch_id").references(() => branches.id, { onDelete: 'cascade' }),
+  category: expenseTypeEnum("category").notNull(),
+  description: text("description").notNull(),
+  amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+  date: timestamp("date").default(sql`now()`).notNull(),
+  receipt: text("receipt"), // URL or file path to receipt image
+  notes: text("notes"),
+  createdBy: varchar("created_by").references(() => users.id),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
 });
 
 // Loans table
@@ -189,6 +208,7 @@ export const shopsRelations = relations(shops, ({ one, many }) => ({
   transactions: many(transactions),
   products: many(products),
   loans: many(loans),
+  expenses: many(expenses),
 }));
 
 export const branchesRelations = relations(branches, ({ one, many }) => ({
@@ -197,6 +217,7 @@ export const branchesRelations = relations(branches, ({ one, many }) => ({
   transactions: many(transactions),
   products: many(products),
   loans: many(loans),
+  expenses: many(expenses),
 }));
 
 export const transactionsRelations = relations(transactions, ({ one, many }) => ({
@@ -215,6 +236,12 @@ export const productsRelations = relations(products, ({ one, many }) => ({
 export const saleItemsRelations = relations(saleItems, ({ one }) => ({
   transaction: one(transactions, { fields: [saleItems.transactionId], references: [transactions.id] }),
   product: one(products, { fields: [saleItems.productId], references: [products.id] }),
+}));
+
+export const expensesRelations = relations(expenses, ({ one }) => ({
+  shop: one(shops, { fields: [expenses.shopId], references: [shops.id] }),
+  branch: one(branches, { fields: [expenses.branchId], references: [branches.id] }),
+  createdByUser: one(users, { fields: [expenses.createdBy], references: [users.id] }),
 }));
 
 export const loansRelations = relations(loans, ({ one, many }) => ({
@@ -270,6 +297,7 @@ export const insertBranchSchema = createInsertSchema(branches).omit({ id: true, 
 export const insertTransactionSchema = createInsertSchema(transactions).omit({ id: true, createdAt: true });
 export const insertProductSchema = createInsertSchema(products).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertSaleItemSchema = createInsertSchema(saleItems).omit({ id: true, createdAt: true });
+export const insertExpenseSchema = createInsertSchema(expenses).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertLoanSchema = createInsertSchema(loans).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertLoanRepaymentSchema = createInsertSchema(loanRepayments).omit({ id: true, createdAt: true });
 export const insertMobileMoneyConfigSchema = createInsertSchema(mobileMoneyConfigs).omit({ id: true, createdAt: true, updatedAt: true });
@@ -290,6 +318,8 @@ export type InsertProduct = z.infer<typeof insertProductSchema>;
 export type Product = typeof products.$inferSelect;
 export type InsertSaleItem = z.infer<typeof insertSaleItemSchema>;
 export type SaleItem = typeof saleItems.$inferSelect;
+export type InsertExpense = z.infer<typeof insertExpenseSchema>;
+export type Expense = typeof expenses.$inferSelect;
 export type InsertLoan = z.infer<typeof insertLoanSchema>;
 export type Loan = typeof loans.$inferSelect;
 export type InsertLoanRepayment = z.infer<typeof insertLoanRepaymentSchema>;
