@@ -64,7 +64,7 @@ export function Sidebar() {
   const filteredNavigation = navigation.filter(item => {
     if (user?.role === 'shop_owner') {
       // Shop owners can't access admin-only pages
-      return !['Users', 'Analytics', 'Settings'].includes(item.name);
+      return !['Shops', 'Users', 'Analytics', 'Settings'].includes(item.name);
     }
     return true; // Admins can access everything
   });
