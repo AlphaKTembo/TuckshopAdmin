@@ -237,8 +237,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const branchData = insertBranchSchema.parse(req.body);
       
-      // Check if user owns the shop (unless admin)
-      if (userRole !== 'admin') {
+      // For business owners, automatically use their shop
+      let shopId = branchData.shopId;
+      if (userRole === 'business_owner') {
+        const userShops = await storage.getShopsByOwner(userId);
+        if (userShops.length === 0) {
+          return res.status(400).json({ message: "No shop found for this business owner" });
+        }
+        shopId = userShops[0].id; // Use the business owner's shop
+      } else if (userRole !== 'admin') {
+        // For other roles, check shop access
         const userShops = await storage.getShopsByOwner(userId);
         const hasAccess = userShops.some(shop => shop.id === branchData.shopId);
         if (!hasAccess) {
@@ -264,6 +272,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Create branch with manager reference and credentials
       const branchWithCredentials = {
         ...branchData,
+        shopId, // Use the determined shopId
         managerId: managerUser.id,
         managerUsername: credentials.username,
         managerPassword: hashedPassword,

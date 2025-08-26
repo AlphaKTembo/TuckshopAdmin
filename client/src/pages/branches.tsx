@@ -188,12 +188,9 @@ export default function Branches() {
       return;
     }
 
-    // For business owners, automatically use their shop
-    const shopId = user?.role === 'business_owner' && shops.length > 0 
-      ? shops[0].id 
-      : formData.shopId;
-
-    if (!shopId) {
+    // For business owners, shopId is handled automatically on the backend
+    // For admins, shopId is required from the form
+    if (user?.role === 'admin' && !formData.shopId) {
       toast({
         title: "Error",
         description: "Shop selection is required",
@@ -202,7 +199,7 @@ export default function Branches() {
       return;
     }
 
-    createMutation.mutate({
+    const branchData: any = {
       name: formData.name.trim(),
       description: formData.description.trim() || undefined,
       address: formData.address.trim(),
@@ -210,9 +207,15 @@ export default function Branches() {
       country: formData.country.trim(),
       phone: formData.phone.trim() || undefined,
       monthlyTarget,
-      shopId,
       status: 'active'
-    });
+    };
+
+    // Only include shopId for admins (business owners have it auto-determined)
+    if (user?.role === 'admin') {
+      branchData.shopId = formData.shopId;
+    }
+
+    createMutation.mutate(branchData);
   };
 
   const filteredBranches = branchesArray.filter((branch: Branch) =>
@@ -295,7 +298,7 @@ export default function Branches() {
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4">
                 {user?.role === 'admin' && (
                   <div className="space-y-2">
                     <Label htmlFor="shop">Shop *</Label>
@@ -319,15 +322,21 @@ export default function Branches() {
                 
                 {user?.role === 'business_owner' && shops.length > 0 && (
                   <div className="space-y-2">
-                    <Label>Your Shop</Label>
-                    <div className="w-full p-2 border rounded-md bg-muted text-muted-foreground">
-                      {shops[0].name} - {shops[0].city}
+                    <Label>Your Business</Label>
+                    <div className="w-full p-3 border rounded-md bg-blue-50 border-blue-200 text-blue-800">
+                      <div className="flex items-center">
+                        <svg className="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M4 4a2 2 0 00-2 2v8a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2H4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1z" clipRule="evenodd" />
+                        </svg>
+                        <span className="font-medium">{shops[0].name} - {shops[0].city}</span>
+                      </div>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      Branch will be created for your shop automatically
+                      New branch will be added to your business automatically
                     </p>
                   </div>
                 )}
+                
                 <div className="space-y-2">
                   <Label htmlFor="name">Branch Name *</Label>
                   <Input
