@@ -8,7 +8,10 @@ import Dashboard from "@/pages/dashboard";
 import Shops from "@/pages/shops";
 import Loans from "@/pages/loans";
 import Transactions from "@/pages/transactions";
+import AirtimeData from "@/pages/airtime-data";
+import Users from "@/pages/users";
 import Analytics from "@/pages/analytics";
+import Settings from "@/pages/settings";
 import Login from "@/pages/login";
 import NotFound from "@/pages/not-found";
 
@@ -43,7 +46,10 @@ function Router() {
       <Route path="/shops" component={() => <ProtectedRoute component={Shops} />} />
       <Route path="/loans" component={() => <ProtectedRoute component={Loans} />} />
       <Route path="/transactions" component={() => <ProtectedRoute component={Transactions} />} />
+      <Route path="/airtime-data" component={() => <ProtectedRoute component={AirtimeData} />} />
+      <Route path="/users" component={() => <ProtectedRoute component={Users} />} />
       <Route path="/analytics" component={() => <ProtectedRoute component={Analytics} />} />
+      <Route path="/settings" component={() => <ProtectedRoute component={Settings} />} />
       <Route component={NotFound} />
     </Switch>
   );

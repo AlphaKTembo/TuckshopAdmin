@@ -36,7 +36,7 @@ const navigation = [
   },
   {
     name: "Airtime/Data",
-    href: "/airtime",
+    href: "/airtime-data",
     icon: Smartphone,
   },
   {
