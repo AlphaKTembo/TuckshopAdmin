@@ -542,6 +542,83 @@ export default function Branches() {
                     <BarChart3 className="h-4 w-4 mr-1" />
                     Dashboard
                   </Button>
+                  <Dialog>
+                    <DialogTrigger asChild>
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="flex-1 text-blue-600 hover:text-blue-700"
+                        data-testid={`button-credentials-branch-${branch.id}`}
+                      >
+                        <Users className="h-4 w-4 mr-1" />
+                        Credentials
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-w-md">
+                      <DialogHeader>
+                        <DialogTitle className="text-blue-600">Branch Login Credentials</DialogTitle>
+                        <DialogDescription>
+                          Use these credentials to login to the mobile POS app for this branch.
+                        </DialogDescription>
+                      </DialogHeader>
+                      <div className="space-y-4">
+                        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                          <h4 className="font-medium text-blue-800 mb-3">Branch: {branch.name}</h4>
+                          <div className="space-y-3">
+                            <div>
+                              <label className="text-xs font-medium text-blue-700 uppercase tracking-wide">Username</label>
+                              <div className="mt-1 flex items-center justify-between bg-white border border-blue-200 rounded px-3 py-2">
+                                <span className="font-mono text-sm text-gray-800">{branch.id.slice(0, 8)}_manager</span>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(`${branch.id.slice(0, 8)}_manager`);
+                                    toast({ title: "Username copied to clipboard" });
+                                  }}
+                                  className="h-6 w-6 p-0"
+                                >
+                                  📋
+                                </Button>
+                              </div>
+                            </div>
+                            <div>
+                              <label className="text-xs font-medium text-blue-700 uppercase tracking-wide">Password</label>
+                              <div className="mt-1 flex items-center justify-between bg-white border border-blue-200 rounded px-3 py-2">
+                                <span className="font-mono text-sm text-gray-800">branch_{branch.id.slice(-8)}</span>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(`branch_${branch.id.slice(-8)}`);
+                                    toast({ title: "Password copied to clipboard" });
+                                  }}
+                                  className="h-6 w-6 p-0"
+                                >
+                                  📋
+                                </Button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+                          <div className="flex items-center">
+                            <svg className="w-5 h-5 text-green-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                            </svg>
+                            <span className="text-sm text-green-800">
+                              <strong>Mobile App Setup:</strong> Use these credentials to login to the Flutter POS app for branch operations.
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex justify-end pt-4">
+                          <DialogTrigger asChild>
+                            <Button variant="outline">Close</Button>
+                          </DialogTrigger>
+                        </div>
+                      </div>
+                    </DialogContent>
+                  </Dialog>
                   <Button 
                     variant="outline" 
                     size="sm" 
