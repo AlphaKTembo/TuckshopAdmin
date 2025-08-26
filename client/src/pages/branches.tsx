@@ -62,6 +62,7 @@ export default function Branches() {
   
   const [selectedBranch, setSelectedBranch] = useState<Branch | null>(null);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [newBranchCredentials, setNewBranchCredentials] = useState<{username: string, password: string} | null>(null);
 
   // Fetch branches
   const { data: branches = [], isLoading: branchesLoading } = useQuery({
@@ -85,7 +86,7 @@ export default function Branches() {
   // Create branch mutation
   const createMutation = useMutation({
     mutationFn: (data: Partial<Branch>) => apiRequest("/api/branches", "POST", data),
-    onSuccess: () => {
+    onSuccess: (response: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/branches"] });
       queryClient.invalidateQueries({ queryKey: ["/api/branches/analytics/summary"] });
       setIsDialogOpen(false);
@@ -99,9 +100,18 @@ export default function Branches() {
         monthlyTarget: "5000",
         shopId: ""
       });
+      
+      // Show credentials if they were generated
+      if (response.loginCredentials) {
+        setNewBranchCredentials({
+          username: response.loginCredentials.username,
+          password: response.loginCredentials.password
+        });
+      }
+      
       toast({
         title: "Success",
-        description: "Branch created successfully",
+        description: "Branch created successfully with login credentials",
       });
     },
     onError: (error: any) => {
@@ -178,8 +188,8 @@ export default function Branches() {
       return;
     }
 
-    // For shop owners, automatically use their shop
-    const shopId = user?.role === 'shop_owner' && shops.length > 0 
+    // For business owners, automatically use their shop
+    const shopId = user?.role === 'business_owner' && shops.length > 0 
       ? shops[0].id 
       : formData.shopId;
 
@@ -307,7 +317,7 @@ export default function Branches() {
                   </div>
                 )}
                 
-                {user?.role === 'shop_owner' && shops.length > 0 && (
+                {user?.role === 'business_owner' && shops.length > 0 && (
                   <div className="space-y-2">
                     <Label>Your Shop</Label>
                     <div className="w-full p-2 border rounded-md bg-muted text-muted-foreground">
@@ -543,6 +553,70 @@ export default function Branches() {
           ))}
         </div>
       )}
+
+      {/* Branch Credentials Dialog */}
+      <Dialog open={!!newBranchCredentials} onOpenChange={() => setNewBranchCredentials(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-green-600">🎉 Branch Created Successfully!</DialogTitle>
+            <DialogDescription>
+              Save these login credentials for the branch manager. They won't be shown again.
+            </DialogDescription>
+          </DialogHeader>
+          
+          {newBranchCredentials && (
+            <div className="space-y-4">
+              <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+                <div className="flex items-center text-yellow-600 mb-2">
+                  <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                  </svg>
+                  <span className="font-medium">Important: Save these credentials</span>
+                </div>
+                <p className="text-sm text-yellow-700">
+                  These login details won't be displayed again. Make sure to save them securely.
+                </p>
+              </div>
+              
+              <div className="space-y-3">
+                <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                  <span className="font-medium text-gray-700">Username:</span>
+                  <code className="bg-white px-2 py-1 rounded text-sm font-mono border">{newBranchCredentials.username}</code>
+                </div>
+                <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                  <span className="font-medium text-gray-700">Password:</span>
+                  <code className="bg-white px-2 py-1 rounded text-sm font-mono border">{newBranchCredentials.password}</code>
+                </div>
+              </div>
+              
+              <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                <p className="text-sm text-blue-700">
+                  <strong>Next steps:</strong> Share these credentials with your branch manager so they can log in and start managing daily operations.
+                </p>
+              </div>
+              
+              <div className="flex justify-end space-x-2 pt-2">
+                <Button 
+                  onClick={() => {
+                    navigator.clipboard.writeText(`Username: ${newBranchCredentials.username}\nPassword: ${newBranchCredentials.password}`);
+                    toast({
+                      title: "Copied to clipboard",
+                      description: "Credentials copied successfully",
+                    });
+                  }}
+                  variant="outline"
+                  className="text-sm"
+                >
+                  📋 Copy Credentials
+                </Button>
+                <Button onClick={() => setNewBranchCredentials(null)}>
+                  Got It
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Edit Branch Dialog */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>

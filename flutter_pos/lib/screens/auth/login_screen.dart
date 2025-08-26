@@ -73,7 +73,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Business Portal',
+                  'Business & Branch Portal',
                   style: TextStyle(
                     fontSize: 16,
                     color: Colors.grey,
@@ -165,7 +165,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         );
                       },
-                      child: const Text('Register Shop'),
+                      child: const Text('Register Business'),
                     ),
                   ],
                 ),

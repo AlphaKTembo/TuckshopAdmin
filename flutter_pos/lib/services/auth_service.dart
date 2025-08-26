@@ -88,7 +88,7 @@ class AuthService extends ChangeNotifier {
     return false;
   }
 
-  Future<bool> registerShopOwner(Map<String, dynamic> userData, Map<String, dynamic> shopData) async {
+  Future<bool> registerBusinessOwner(Map<String, dynamic> userData, Map<String, dynamic> shopData) async {
     _isLoading = true;
     notifyListeners();
 
@@ -112,6 +112,15 @@ class AuthService extends ChangeNotifier {
     notifyListeners();
     return false;
   }
+
+  // Check if user is business owner (can manage branches)
+  bool get isBusinessOwner => _user?.role == 'business_owner';
+  
+  // Check if user is branch staff (manager/cashier)
+  bool get isBranchStaff => _user?.role == 'branch_manager' || _user?.role == 'cashier';
+  
+  // Check if user is admin
+  bool get isAdmin => _user?.role == 'admin';
 
   Future<bool> _getCurrentUser() async {
     final response = await _apiService.get('/api/auth/me');

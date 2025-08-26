@@ -85,7 +85,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       'phone': _shopPhoneController.text.trim(),
     };
 
-    final success = await authService.registerShopOwner(userData, shopData);
+    final success = await authService.registerBusinessOwner(userData, shopData);
 
     if (success && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -135,7 +135,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Shop Owner Registration'),
+        title: const Text('Business Owner Registration'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
@@ -389,12 +389,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Shop Information',
+            'Business Information',
             style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
           const Text(
-            'Tell us about your business',
+            'Tell us about your business - you can add branches later',
             style: TextStyle(color: Colors.grey),
           ),
           const SizedBox(height: 24),
