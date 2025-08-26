@@ -23,7 +23,7 @@ interface Branch {
   city: string;
   country: string;
   phone?: string;
-  monthlyTarget: number;
+  monthlyTarget: number | string; // Handle both types
   status: 'active' | 'inactive' | 'suspended';
   shopId: string;
   managerId?: string;
@@ -516,7 +516,7 @@ export default function Branches() {
                 <div className="flex items-center text-sm text-gray-600">
                   <Target className="h-4 w-4 mr-2 flex-shrink-0" />
                   <span data-testid={`branch-target-${branch.id}`}>
-                    Monthly Target: ${branch.monthlyTarget.toFixed(2)}
+                    Monthly Target: ${Number(branch.monthlyTarget).toFixed(2)}
                   </span>
                 </div>
 

@@ -9,7 +9,7 @@ import {
   type Expense, type InsertExpense
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, and, gte, lte, sum, count, avg, sql, or, like, asc } from "drizzle-orm";
+import { eq, desc, and, gte, lte, sum, count, avg, sql, or, like, asc, inArray } from "drizzle-orm";
 
 export interface IStorage {
   // User management
@@ -214,9 +214,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getBranchesByShops(shopIds: string[]): Promise<Branch[]> {
+    if (shopIds.length === 0) return [];
     const result = await db.select()
       .from(branches)
-      .where(sql`${branches.shopId} = ANY(${shopIds})`);
+      .where(inArray(branches.shopId, shopIds))
+      .orderBy(desc(branches.createdAt));
     return result;
   }
 
