@@ -6,7 +6,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
 interface JWTPayload {
   userId: string;
   username: string;
-  role: 'admin' | 'shop_owner';
+  role: 'admin' | 'business_owner' | 'branch_manager' | 'cashier';
 }
 
 declare global {
@@ -42,7 +42,7 @@ export const requireAdmin = (req: Request, res: Response, next: NextFunction) =>
 };
 
 export const requireShopOwnerOrAdmin = (req: Request, res: Response, next: NextFunction) => {
-  if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'shop_owner')) {
+  if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'business_owner')) {
     return res.status(403).json({ message: 'Shop owner or admin access required' });
   }
   next();

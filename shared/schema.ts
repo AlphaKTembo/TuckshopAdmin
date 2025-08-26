@@ -4,7 +4,7 @@ import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 
 // Enums
-export const userRoleEnum = pgEnum('user_role', ['admin', 'shop_owner', 'branch_manager', 'cashier']);
+export const userRoleEnum = pgEnum('user_role', ['admin', 'shop_owner', 'business_owner', 'branch_manager', 'cashier']);
 export const transactionTypeEnum = pgEnum('transaction_type', ['sale', 'airtime', 'data', 'mobile_money']);
 export const transactionStatusEnum = pgEnum('transaction_status', ['pending', 'completed', 'failed', 'refunded']);
 export const loanStatusEnum = pgEnum('loan_status', ['pending', 'approved', 'disbursed', 'repaying', 'completed', 'defaulted']);
@@ -20,7 +20,7 @@ export const users = pgTable("users", {
   username: text("username").notNull().unique(),
   email: text("email").notNull().unique(),
   password: text("password").notNull(),
-  role: userRoleEnum("role").notNull().default('shop_owner'),
+  role: userRoleEnum("role").notNull().default('business_owner'),
   firstName: text("first_name"),
   lastName: text("last_name"),
   phone: text("phone"),
@@ -29,7 +29,7 @@ export const users = pgTable("users", {
   updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
 });
 
-// Shops table
+// Businesses table (renamed from shops for clarity)
 export const shops = pgTable("shops", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   ownerId: varchar("owner_id").notNull().references(() => users.id, { onDelete: 'cascade' }),
@@ -52,7 +52,7 @@ export const shops = pgTable("shops", {
   updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
 });
 
-// Branches table
+// Branches table (actual shop locations)
 export const branches = pgTable("branches", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   shopId: varchar("shop_id").notNull().references(() => shops.id, { onDelete: 'cascade' }),
@@ -63,6 +63,8 @@ export const branches = pgTable("branches", {
   country: text("country").notNull(),
   phone: text("phone"),
   managerId: varchar("manager_id").references(() => users.id),
+  managerUsername: text("manager_username").unique(), // Auto-generated login for branch
+  managerPassword: text("manager_password"), // Auto-generated password for branch
   status: branchStatusEnum("status").notNull().default('active'),
   monthlyTarget: decimal("monthly_target", { precision: 15, scale: 2 }).default('5000.00'),
   totalSales: decimal("total_sales", { precision: 15, scale: 2 }).default('0.00'),

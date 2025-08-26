@@ -81,7 +81,7 @@ export default function Products() {
   // Fetch products
   const { data: products = [], isLoading: productsLoading } = useQuery({
     queryKey: ["/api/products"],
-    enabled: user?.role === 'shop_owner'
+    enabled: ['business_owner', 'branch_manager', 'cashier'].includes(user?.role || '')
   });
 
   const totalProducts = products.length;

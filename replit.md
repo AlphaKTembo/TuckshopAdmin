@@ -2,7 +2,21 @@
 
 ## Overview
 
-This is a mobile-first Point of Sale (POS) application designed for small retail shops (tuckshops) in developing markets. The system combines traditional POS functionality with fintech services including airtime/data reselling and micro-lending based on sales data. The architecture follows a full-stack approach with a React frontend, Express.js backend, and PostgreSQL database managed through Drizzle ORM.
+This is a comprehensive multi-branch Point of Sale (POS) and business management platform designed for small retail businesses (tuckshops) in developing markets. The system features a hierarchical business structure where business owners register their company and can create multiple shop branches with automatic credential generation for branch managers. Each level has distinct functionality: business owners focus on analytics and oversight, while branch staff handle daily operations like sales, inventory, and expenses.
+
+## Business Architecture
+
+### Hierarchical Structure
+- **Business Owner**: Registers business and has analytics/oversight dashboard
+- **Branches**: Individual shop locations with dedicated login credentials
+- **Branch Manager/Cashier**: Daily operations staff with branch-specific access
+
+### Auto-Generated Branch Credentials
+When a business owner creates a new branch, the system automatically:
+- Generates unique login credentials (username/password)
+- Creates a branch manager user account
+- Provides one-time display of credentials for secure setup
+- Enables branch-level operations and reporting
 
 ## User Preferences
 

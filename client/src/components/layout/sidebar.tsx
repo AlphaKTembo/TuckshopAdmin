@@ -84,9 +84,12 @@ export function Sidebar() {
   
   // Filter navigation based on user role
   const filteredNavigation = navigation.filter(item => {
-    if (user?.role === 'shop_owner') {
-      // Shop owners can access their dashboard, branches, loans, transactions, products, expenses, and airtime/data
+    if (user?.role === 'business_owner') {
+      // Business owners can access their dashboard, branches, loans, transactions, products, expenses, and airtime/data
       return ['Dashboard', 'Branches', 'Loans', 'Transactions', 'Products', 'Expenses', 'Airtime/Data'].includes(item.name);
+    } else if (user?.role === 'branch_manager' || user?.role === 'cashier') {
+      // Branch staff can access sales operations, transactions, products, and expenses
+      return ['Dashboard', 'Transactions', 'Products', 'Expenses'].includes(item.name);
     } else if (user?.role === 'admin') {
       // Admins focus on system oversight: shops management, user management, analytics, and settings
       return ['Dashboard', 'Shops', 'Loans', 'Users', 'Analytics', 'Settings'].includes(item.name);

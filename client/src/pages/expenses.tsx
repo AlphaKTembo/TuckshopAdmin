@@ -87,7 +87,7 @@ export default function Expenses() {
   // Fetch expenses
   const { data: expensesData, isLoading: expensesLoading } = useQuery({
     queryKey: ["/api/expenses"],
-    enabled: user?.role === 'shop_owner'
+    enabled: ['business_owner', 'branch_manager', 'cashier'].includes(user?.role || '')
   });
 
   const expenses = (expensesData as any)?.expenses || [];
