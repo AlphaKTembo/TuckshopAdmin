@@ -206,7 +206,7 @@ export default function Branches() {
       city: formData.city.trim(),
       country: formData.country.trim(),
       phone: formData.phone.trim() || undefined,
-      monthlyTarget,
+      monthlyTarget: monthlyTarget.toString(), // Convert to string as expected by schema
       status: 'active'
     };
 

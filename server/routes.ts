@@ -239,7 +239,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // For business owners, automatically use their shop
       let shopId = branchData.shopId;
-      if (userRole === 'business_owner') {
+      if (userRole === 'business_owner' || userRole === 'shop_owner') {
         const userShops = await storage.getShopsByOwner(userId);
         if (userShops.length === 0) {
           return res.status(400).json({ message: "No shop found for this business owner" });
@@ -252,6 +252,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (!hasAccess) {
           return res.status(403).json({ message: "Access denied" });
         }
+      }
+      
+      // Ensure shopId is set for validation
+      if (!shopId) {
+        return res.status(400).json({ message: "Shop ID is required" });
       }
       
       // Generate branch login credentials
