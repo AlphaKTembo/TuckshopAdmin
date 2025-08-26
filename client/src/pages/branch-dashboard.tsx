@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
@@ -20,10 +21,14 @@ import {
   Clock,
   Banknote,
   ArrowLeft,
-  TrendingDown
+  TrendingDown,
+  AlertTriangle,
+  Trash2
 } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { useLocation } from "wouter";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 interface BranchAnalytics {
   branchId: string;
@@ -60,6 +65,7 @@ export default function BranchDashboard() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
   const [period, setPeriod] = useState("30");
+  const { toast } = useToast();
   
   // Get branch ID from URL parameters
   const branchId = new URLSearchParams(window.location.search).get('id');
@@ -68,6 +74,28 @@ export default function BranchDashboard() {
     setLocation('/branches');
     return null;
   }
+
+  // Delete branch mutation
+  const deleteBranchMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return apiRequest(`/api/branches/${id}`, {
+        method: "DELETE"
+      });
+    },
+    onSuccess: () => {
+      toast({ title: "Branch deleted successfully" });
+      queryClient.invalidateQueries({ queryKey: ["/api/branches"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/branches/count"] });
+      setLocation("/branches");
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Failed to delete branch", 
+        description: error.message,
+        variant: "destructive"
+      });
+    }
+  });
 
   const { data: branchDetails, isLoading: detailsLoading } = useQuery<BranchDetails>({
     queryKey: ['/api/branches', branchId],
@@ -358,6 +386,87 @@ export default function BranchDashboard() {
                   <p className="text-sm mt-1">{branchDetails.description}</p>
                 </div>
               )}
+            </CardContent>
+          </Card>
+
+          {/* Danger Zone */}
+          <Card className="border-red-200">
+            <CardHeader>
+              <CardTitle className="text-red-600 flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5" />
+                Danger Zone
+              </CardTitle>
+              <CardDescription>
+                Irreversible actions that will permanently affect this branch
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <h4 className="font-medium text-red-800 mb-1">Delete Branch</h4>
+                    <p className="text-sm text-red-700">
+                      Permanently delete this branch and all associated data. This action cannot be undone.
+                    </p>
+                  </div>
+                  <Dialog>
+                    <DialogTrigger asChild>
+                      <Button 
+                        variant="destructive"
+                        size="sm"
+                        className="ml-4"
+                        data-testid="button-delete-branch"
+                      >
+                        <Trash2 className="h-4 w-4 mr-1" />
+                        Delete Branch
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-w-md">
+                      <DialogHeader>
+                        <DialogTitle className="text-red-600">Delete Branch</DialogTitle>
+                        <DialogDescription>
+                          This action cannot be undone. This will permanently delete the branch and all associated data.
+                        </DialogDescription>
+                      </DialogHeader>
+                      <div className="space-y-4">
+                        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                          <h4 className="font-medium text-red-800 mb-2">You are about to delete:</h4>
+                          <div className="text-sm text-red-700">
+                            <p><strong>Branch:</strong> {branchDetails?.name}</p>
+                            <p><strong>Location:</strong> {branchDetails?.city}, {branchDetails?.country}</p>
+                            <p><strong>Status:</strong> {branchDetails?.status}</p>
+                          </div>
+                        </div>
+                        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                          <div className="flex items-center">
+                            <svg className="w-5 h-5 text-yellow-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                              <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                            </svg>
+                            <span className="text-sm text-yellow-800">
+                              All branch data, transactions, and analytics will be permanently lost.
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex justify-end gap-3 pt-4">
+                          <DialogTrigger asChild>
+                            <Button variant="outline">Cancel</Button>
+                          </DialogTrigger>
+                          <Button 
+                            variant="destructive"
+                            onClick={() => {
+                              deleteBranchMutation.mutate(branchId);
+                            }}
+                            disabled={deleteBranchMutation.isPending}
+                            data-testid="button-confirm-delete-branch"
+                          >
+                            {deleteBranchMutation.isPending ? "Deleting..." : "Delete Branch"}
+                          </Button>
+                        </div>
+                      </div>
+                    </DialogContent>
+                  </Dialog>
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>
