@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, Building2, MapPin, Phone, Target, Users, TrendingUp, Calendar, DollarSign, ShoppingCart, BarChart3, TrendingDown, Search } from "lucide-react";
+import { Plus, Building2, MapPin, Phone, Target, Users, TrendingUp, Calendar, DollarSign, ShoppingCart, BarChart3, TrendingDown, Search, Edit, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -57,6 +57,9 @@ export default function Branches() {
     monthlyTarget: "5000",
     shopId: ""
   });
+  
+  const [selectedBranch, setSelectedBranch] = useState<Branch | null>(null);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
 
   // Fetch branches
   const { data: branches = [], isLoading: branchesLoading } = useQuery({
@@ -82,6 +85,7 @@ export default function Branches() {
     mutationFn: (data: Partial<Branch>) => apiRequest("/api/branches", "POST", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/branches"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/branches/analytics/summary"] });
       setIsDialogOpen(false);
       setFormData({
         name: "",
@@ -102,6 +106,49 @@ export default function Branches() {
       toast({
         title: "Error",
         description: error.message || "Failed to create branch",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update branch mutation
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<Branch> }) => 
+      apiRequest(`/api/branches/${id}`, "PUT", data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/branches"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/branches/analytics/summary"] });
+      setIsEditDialogOpen(false);
+      setSelectedBranch(null);
+      toast({
+        title: "Success",
+        description: "Branch updated successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update branch",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete branch mutation
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => apiRequest(`/api/branches/${id}`, "DELETE"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/branches"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/branches/analytics/summary"] });
+      toast({
+        title: "Success",
+        description: "Branch deleted successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete branch",
         variant: "destructive",
       });
     },
@@ -197,7 +244,7 @@ export default function Branches() {
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6" data-testid="branches-page">
+    <div className="container mx-auto p-4 space-y-6 min-h-screen pb-16 overflow-x-hidden" data-testid="branches-page">
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold tracking-tight" data-testid="page-title">
@@ -436,33 +483,29 @@ export default function Branches() {
                     variant="outline" 
                     size="sm" 
                     className="flex-1"
-                    data-testid={`button-view-analytics-${branch.id}`}
                     onClick={() => {
-                      // TODO: Navigate to branch analytics
-                      toast({
-                        title: "Coming Soon",
-                        description: "Branch analytics view is under development",
-                      });
+                      setSelectedBranch(branch);
+                      setIsEditDialogOpen(true);
                     }}
+                    data-testid={`button-edit-branch-${branch.id}`}
                   >
-                    <TrendingUp className="h-4 w-4 mr-1" />
-                    Analytics
+                    <Edit className="h-4 w-4 mr-1" />
+                    Edit
                   </Button>
                   <Button 
                     variant="outline" 
                     size="sm" 
-                    className="flex-1"
-                    data-testid={`button-manage-staff-${branch.id}`}
+                    className="flex-1 text-red-500 hover:text-red-600"
                     onClick={() => {
-                      // TODO: Navigate to staff management
-                      toast({
-                        title: "Coming Soon",
-                        description: "Staff management is under development",
-                      });
+                      if (confirm(`Are you sure you want to delete ${branch.name}?`)) {
+                        deleteMutation.mutate(branch.id);
+                      }
                     }}
+                    disabled={deleteMutation.isPending}
+                    data-testid={`button-delete-branch-${branch.id}`}
                   >
-                    <Users className="h-4 w-4 mr-1" />
-                    Staff
+                    <Trash2 className="h-4 w-4 mr-1" />
+                    Delete
                   </Button>
                 </div>
               </CardContent>
@@ -470,6 +513,150 @@ export default function Branches() {
           ))}
         </div>
       )}
+
+      {/* Edit Branch Dialog */}
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edit Branch</DialogTitle>
+            <DialogDescription>
+              Update branch information and settings
+            </DialogDescription>
+          </DialogHeader>
+          {selectedBranch && (
+            <form onSubmit={(e) => {
+              e.preventDefault();
+              const formData = new FormData(e.currentTarget);
+              const data = {
+                name: formData.get('name') as string,
+                description: formData.get('description') as string,
+                address: formData.get('address') as string,
+                city: formData.get('city') as string,
+                country: formData.get('country') as string,
+                phone: formData.get('phone') as string,
+                monthlyTarget: parseFloat(formData.get('monthlyTarget') as string),
+              };
+              updateMutation.mutate({ id: selectedBranch.id, data });
+            }} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label htmlFor="edit-name" className="text-sm font-medium">
+                    Branch Name *
+                  </label>
+                  <Input
+                    id="edit-name"
+                    name="name"
+                    defaultValue={selectedBranch.name}
+                    required
+                    data-testid="input-edit-branch-name"
+                  />
+                </div>
+                
+                <div className="space-y-2">
+                  <label htmlFor="edit-city" className="text-sm font-medium">
+                    City *
+                  </label>
+                  <Input
+                    id="edit-city"
+                    name="city"
+                    defaultValue={selectedBranch.city}
+                    required
+                    data-testid="input-edit-branch-city"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="edit-address" className="text-sm font-medium">
+                  Address *
+                </label>
+                <Input
+                  id="edit-address"
+                  name="address"
+                  defaultValue={selectedBranch.address}
+                  required
+                  data-testid="input-edit-branch-address"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label htmlFor="edit-country" className="text-sm font-medium">
+                    Country *
+                  </label>
+                  <Input
+                    id="edit-country"
+                    name="country"
+                    defaultValue={selectedBranch.country}
+                    required
+                    data-testid="input-edit-branch-country"
+                  />
+                </div>
+                
+                <div className="space-y-2">
+                  <label htmlFor="edit-phone" className="text-sm font-medium">
+                    Phone
+                  </label>
+                  <Input
+                    id="edit-phone"
+                    name="phone"
+                    type="tel"
+                    defaultValue={selectedBranch.phone || ""}
+                    data-testid="input-edit-branch-phone"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="edit-monthlyTarget" className="text-sm font-medium">
+                  Monthly Target ($) *
+                </label>
+                <Input
+                  id="edit-monthlyTarget"
+                  name="monthlyTarget"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  defaultValue={selectedBranch.monthlyTarget}
+                  required
+                  data-testid="input-edit-branch-target"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="edit-description" className="text-sm font-medium">
+                  Description
+                </label>
+                <textarea
+                  id="edit-description"
+                  name="description"
+                  rows={3}
+                  className="w-full px-3 py-2 border border-input rounded-md"
+                  defaultValue={selectedBranch.description || ""}
+                  data-testid="input-edit-branch-description"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsEditDialogOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={updateMutation.isPending}
+                  data-testid="button-save-branch-changes"
+                >
+                  {updateMutation.isPending ? "Saving..." : "Save Changes"}
+                </Button>
+              </div>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

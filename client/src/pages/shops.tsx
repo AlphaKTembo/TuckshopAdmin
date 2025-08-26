@@ -139,7 +139,7 @@ export default function Shops() {
     <div className="flex h-screen bg-background">
       <Sidebar />
       
-      <main className="flex-1 overflow-hidden">
+      <main className="flex-1 overflow-hidden h-screen">
         <Header
           title="Shop Management"
           description={`Manage ${totalShops} registered shops and their KYC status`}
@@ -149,7 +149,7 @@ export default function Shops() {
           }}
         />
         
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-6 max-h-[calc(100vh-4rem)] pb-16">
           {/* Summary Cards */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
             <Card>
