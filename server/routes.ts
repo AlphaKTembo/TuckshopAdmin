@@ -91,6 +91,79 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Shop owner registration (user + shop creation)
+  app.post("/api/auth/register-shop-owner", async (req, res) => {
+    try {
+      const { user: userData, shop: shopData } = req.body;
+      
+      // Validate user data
+      const validatedUserData = insertUserSchema.parse({
+        ...userData,
+        role: 'shop_owner' // Force role to shop_owner
+      });
+      
+      // Validate shop data
+      const validatedShopData = insertShopSchema.parse(shopData);
+      
+      // Check if user already exists
+      const existingUser = await storage.getUserByUsername(validatedUserData.username);
+      if (existingUser) {
+        return res.status(409).json({ message: "Username already exists" });
+      }
+
+      const existingEmail = await storage.getUserByEmail(validatedUserData.email);
+      if (existingEmail) {
+        return res.status(409).json({ message: "Email already exists" });
+      }
+
+      // Hash password
+      const hashedPassword = await bcrypt.hash(validatedUserData.password, 10);
+      
+      // Create user
+      const user = await storage.createUser({
+        ...validatedUserData,
+        password: hashedPassword
+      });
+
+      // Create shop for the user
+      const shop = await storage.createShop({
+        ...validatedShopData,
+        ownerId: user.id
+      });
+
+      const token = jwt.sign(
+        { userId: user.id, username: user.username, role: user.role },
+        JWT_SECRET,
+        { expiresIn: '24h' }
+      );
+
+      res.status(201).json({ 
+        token, 
+        user: { 
+          id: user.id, 
+          username: user.username, 
+          email: user.email, 
+          role: user.role,
+          firstName: user.firstName,
+          lastName: user.lastName
+        },
+        shop: {
+          id: shop.id,
+          name: shop.name,
+          description: shop.description,
+          address: shop.address,
+          city: shop.city,
+          country: shop.country,
+          phone: shop.phone,
+          status: shop.status
+        }
+      });
+    } catch (error) {
+      console.error('Shop registration error:', error);
+      res.status(400).json({ message: "Invalid request data" });
+    }
+  });
+
   // Dashboard analytics (Admin only)
   app.get("/api/dashboard/metrics", authenticateToken, requireAdmin, async (req, res) => {
     try {

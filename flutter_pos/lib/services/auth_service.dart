@@ -88,6 +88,31 @@ class AuthService extends ChangeNotifier {
     return false;
   }
 
+  Future<bool> registerShopOwner(Map<String, dynamic> userData, Map<String, dynamic> shopData) async {
+    _isLoading = true;
+    notifyListeners();
+
+    final response = await _apiService.post('/api/auth/register-shop-owner', {
+      'user': userData,
+      'shop': shopData,
+    });
+
+    if (response.isSuccess) {
+      final token = response.data['token'];
+      await _prefs.setString('auth_token', token);
+      _apiService.setAuthToken(token);
+      
+      _user = User.fromJson(response.data['user']);
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    }
+
+    _isLoading = false;
+    notifyListeners();
+    return false;
+  }
+
   Future<bool> _getCurrentUser() async {
     final response = await _apiService.get('/api/auth/me');
     
