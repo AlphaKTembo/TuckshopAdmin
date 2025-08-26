@@ -201,6 +201,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Branch count endpoint (must be before any /:id routes)
+  app.get("/api/branches/count", authenticateToken, async (req, res) => {
+    try {
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      let count;
+      if (userRole === 'admin') {
+        const branches = await storage.getAllBranches();
+        count = branches.length;
+      } else {
+        const userShops = await storage.getShopsByOwner(userId);
+        if (userShops.length === 0) {
+          return res.json({ count: 0 });
+        }
+        
+        const shopIds = userShops.map(shop => shop.id);
+        const branches = await storage.getBranchesByShops(shopIds);
+        count = branches.length;
+      }
+      
+      res.json({ count });
+    } catch (error) {
+      console.error('Error fetching branch count:', error);
+      res.status(500).json({ message: "Failed to fetch branch count" });
+    }
+  });
+
   // Get specific branch details
   app.get("/api/branches/:id", authenticateToken, async (req, res) => {
     try {
@@ -1692,32 +1720,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Branch count endpoint (must come before /:id route)
-  app.get("/api/branches/count", authenticateToken, async (req, res) => {
-    try {
-      const userId = req.user!.userId;
-      const userRole = req.user!.role;
-      
-      let count;
-      if (userRole === 'admin') {
-        const branches = await storage.getAllBranches();
-        count = branches.length;
-      } else {
-        const userShops = await storage.getShopsByOwner(userId);
-        if (userShops.length === 0) {
-          return res.json({ count: 0 });
-        }
-        
-        const shopIds = userShops.map(shop => shop.id);
-        const branches = await storage.getBranchesByShops(shopIds);
-        count = branches.length;
-      }
-      
-      res.json({ count });
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch branch count" });
-    }
-  });
 
   // Single branch details endpoint
   app.get("/api/branches/:id", authenticateToken, async (req, res) => {
