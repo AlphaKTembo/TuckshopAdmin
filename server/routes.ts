@@ -792,6 +792,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/shop/loans", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+
+      const shop = shops[0];
+      const loans = await storage.getShopLoans(shop.id);
+      
+      res.json({ loans, total: loans.length });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch shop loans" });
+    }
+  });
+
   // Mobile money webhook endpoint
   app.post("/api/webhooks/mobile-money", async (req, res) => {
     try {

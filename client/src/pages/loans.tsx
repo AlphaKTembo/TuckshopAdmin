@@ -11,6 +11,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LoanDetails } from "@/components/loans/loan-details";
 import { useToast } from "@/hooks/use-toast";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Progress } from "@/components/ui/progress";
+import { formatCurrency } from "@/lib/utils";
 import { 
   Banknote, 
   Clock, 
@@ -22,7 +25,10 @@ import {
   X,
   DollarSign,
   Calendar,
-  TrendingUp
+  TrendingUp,
+  Plus,
+  Calculator,
+  FileText
 } from "lucide-react";
 
 interface Loan {
@@ -39,6 +45,19 @@ interface Loan {
   repaidAmount: string;
   totalAmount: string;
   riskScore?: string;
+}
+
+interface LoanEligibility {
+  isEligible: boolean;
+  maxAmount: string;
+  interestRate: number;
+  reason: string;
+  riskScore: number;
+  salesHistory: {
+    averageMonthlySales: string;
+    salesConsistency: number;
+    growthTrend: number;
+  };
 }
 
 const statusColors = {
@@ -66,6 +85,7 @@ export default function Loans() {
   const [selectedLoan, setSelectedLoan] = useState<Loan | null>(null);
   const [showDetailsDialog, setShowDetailsDialog] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [showApplicationDialog, setShowApplicationDialog] = useState(false);
 
   const { data: loansData, isLoading } = useQuery({
     queryKey: ['/api/loans', statusFilter],
@@ -73,6 +93,17 @@ export default function Loans() {
       const params = new URLSearchParams();
       if (statusFilter !== 'all') {
         params.append('status', statusFilter);
+      }
+      
+      // For shop owners, get their specific loans
+      if (user?.role === 'shop_owner') {
+        const response = await fetch('/api/shop/loans', {
+          headers: {
+            'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+          }
+        });
+        if (!response.ok) throw new Error('Failed to fetch shop loans');
+        return response.json();
       }
       
       const response = await fetch(`/api/loans?${params.toString()}`, {
@@ -83,6 +114,20 @@ export default function Loans() {
       if (!response.ok) throw new Error('Failed to fetch loans');
       return response.json();
     }
+  });
+
+  const { data: loanEligibility } = useQuery<LoanEligibility>({
+    queryKey: ['/api/shop/loan-eligibility'],
+    queryFn: async () => {
+      const response = await fetch('/api/shop/loan-eligibility', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+        }
+      });
+      if (!response.ok) throw new Error('Failed to fetch loan eligibility');
+      return response.json();
+    },
+    enabled: user?.role === 'shop_owner'
   });
 
   const approveLoanMutation = useMutation({
@@ -161,8 +206,13 @@ export default function Loans() {
       
       <main className="flex-1 overflow-hidden">
         <Header
-          title="Loan Management"
-          description={`Manage ${totalLoans} loan applications and monitor repayments`}
+          title={user?.role === 'admin' ? "Loan Management" : "My Loans"}
+          description={user?.role === 'admin' ? `Manage ${totalLoans} loan applications and monitor repayments` : "View and apply for business loans"}
+          actionButton={user?.role === 'shop_owner' && loanEligibility?.isEligible ? {
+            label: "Apply for Loan",
+            icon: Plus,
+            onClick: () => setShowApplicationDialog(true)
+          } : undefined}
         />
         
         <div className="flex-1 overflow-y-auto p-6">
@@ -389,6 +439,197 @@ export default function Loans() {
               loan={selectedLoan} 
               onClose={() => setShowDetailsDialog(false)}
             />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Loan Application Dialog */}
+      <Dialog open={showApplicationDialog} onOpenChange={setShowApplicationDialog}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Apply for Business Loan</DialogTitle>
+          </DialogHeader>
+          
+          {loanEligibility && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Calculator className="w-5 h-5" />
+                    Loan Eligibility Assessment
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-6">
+                  <div className={`p-4 rounded-lg ${loanEligibility.isEligible ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
+                    <div className="flex items-center gap-2 mb-2">
+                      {loanEligibility.isEligible ? (
+                        <CheckCircle className="w-5 h-5 text-green-600" />
+                      ) : (
+                        <AlertTriangle className="w-5 h-5 text-red-600" />
+                      )}
+                      <span className={`font-medium ${loanEligibility.isEligible ? 'text-green-800' : 'text-red-800'}`}>
+                        {loanEligibility.isEligible ? 'Loan Pre-Approved!' : 'Loan Not Available'}
+                      </span>
+                    </div>
+                    <p className={`text-sm ${loanEligibility.isEligible ? 'text-green-700' : 'text-red-700'}`}>
+                      {loanEligibility.reason}
+                    </p>
+                  </div>
+
+                  {loanEligibility.isEligible && (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="text-center p-3 bg-blue-50 rounded-lg">
+                          <div className="text-2xl font-bold text-blue-600">
+                            {formatCurrency(loanEligibility.maxAmount)}
+                          </div>
+                          <div className="text-sm text-muted-foreground">Maximum Amount</div>
+                        </div>
+                        <div className="text-center p-3 bg-purple-50 rounded-lg">
+                          <div className="text-2xl font-bold text-purple-600">
+                            {loanEligibility.interestRate}%
+                          </div>
+                          <div className="text-sm text-muted-foreground">Interest Rate</div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-3">
+                        <div className="flex justify-between">
+                          <span>Risk Score</span>
+                          <span className="font-medium">{loanEligibility.riskScore}/100</span>
+                        </div>
+                        <Progress value={loanEligibility.riskScore} className="h-2" />
+                        
+                        <div className="text-sm text-muted-foreground">
+                          Based on your sales performance and business history
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="pt-4 border-t">
+                    <h4 className="font-medium mb-3">Sales Performance Analysis</h4>
+                    <div className="space-y-2 text-sm">
+                      <div className="flex justify-between">
+                        <span>Average Monthly Sales</span>
+                        <span className="font-medium">{formatCurrency(loanEligibility.salesHistory.averageMonthlySales)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Sales Consistency</span>
+                        <span className="font-medium">{loanEligibility.salesHistory.salesConsistency}%</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Growth Trend</span>
+                        <span className={`font-medium ${loanEligibility.salesHistory.growthTrend >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                          {loanEligibility.salesHistory.growthTrend >= 0 ? '+' : ''}{loanEligibility.salesHistory.growthTrend}%
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <FileText className="w-5 h-5" />
+                    Apply for Business Loan
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {loanEligibility?.isEligible ? (
+                    <>
+                      <div className="space-y-4">
+                        <div>
+                          <label className="text-sm font-medium">Loan Amount</label>
+                          <Select>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select amount" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="25">25% of eligible amount</SelectItem>
+                              <SelectItem value="50">50% of eligible amount</SelectItem>
+                              <SelectItem value="75">75% of eligible amount</SelectItem>
+                              <SelectItem value="100">Maximum eligible amount</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div>
+                          <label className="text-sm font-medium">Loan Purpose</label>
+                          <Select>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select purpose" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="inventory">Inventory Purchase</SelectItem>
+                              <SelectItem value="equipment">Equipment & Infrastructure</SelectItem>
+                              <SelectItem value="expansion">Business Expansion</SelectItem>
+                              <SelectItem value="working-capital">Working Capital</SelectItem>
+                              <SelectItem value="other">Other</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div>
+                          <label className="text-sm font-medium">Repayment Period</label>
+                          <Select>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select period" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="3">3 months</SelectItem>
+                              <SelectItem value="6">6 months</SelectItem>
+                              <SelectItem value="12">12 months</SelectItem>
+                              <SelectItem value="24">24 months</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div className="bg-gray-50 p-3 rounded-lg">
+                          <div className="text-sm space-y-1">
+                            <div className="flex justify-between">
+                              <span>Processing Fee:</span>
+                              <span>2% of loan amount</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>Monthly Interest:</span>
+                              <span>{loanEligibility.interestRate}%</span>
+                            </div>
+                            <div className="flex justify-between font-medium">
+                              <span>Est. Monthly Payment:</span>
+                              <span>Calculated after selection</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <Button className="w-full" data-testid="button-submit-loan">
+                          <Banknote className="w-4 h-4 mr-2" />
+                          Submit Loan Application
+                        </Button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-center py-8">
+                      <AlertTriangle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                      <h3 className="text-lg font-medium mb-2">Loan Not Available</h3>
+                      <p className="text-muted-foreground mb-4">
+                        {loanEligibility?.reason || 'Build your sales history to qualify for business loans.'}
+                      </p>
+                      <div className="text-sm text-muted-foreground">
+                        <p>To improve your eligibility:</p>
+                        <ul className="list-disc list-inside mt-2 space-y-1">
+                          <li>Maintain consistent monthly sales</li>
+                          <li>Increase your average order value</li>
+                          <li>Build a longer transaction history</li>
+                          <li>Improve customer retention</li>
+                        </ul>
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           )}
         </DialogContent>
       </Dialog>
