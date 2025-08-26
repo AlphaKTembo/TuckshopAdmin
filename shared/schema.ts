@@ -228,6 +228,41 @@ export const loanRepaymentsRelations = relations(loanRepayments, ({ one }) => ({
   transaction: one(transactions, { fields: [loanRepayments.transactionId], references: [transactions.id] }),
 }));
 
+// Market configuration for multi-country support
+export const marketConfigs = pgTable("market_configs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  country: varchar("country", { length: 100 }).notNull().unique(),
+  currency: varchar("currency", { length: 10 }).notNull(), // USD, ZWL, KES, etc.
+  currencySymbol: varchar("currency_symbol", { length: 10 }).notNull(), // $, ZWL$, KSh, etc.
+  isActive: boolean("is_active").default(true).notNull(),
+  taxRate: decimal("tax_rate", { precision: 5, scale: 4 }).default("0.0000"), // VAT/Tax rate
+  mobileMoneyProviders: text("mobile_money_providers").array(), // ["EcoCash", "OneMoney"]
+  timeZone: varchar("time_zone", { length: 50 }).notNull().default("UTC"),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`now()`).notNull(),
+});
+
+// Offline sync queue for mobile apps
+export const syncQueue = pgTable("sync_queue", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  shopId: varchar("shop_id").references(() => shops.id).notNull(),
+  branchId: varchar("branch_id").references(() => branches.id),
+  entityType: varchar("entity_type", { length: 50 }).notNull(), // 'transaction', 'product', 'customer'
+  entityId: varchar("entity_id").notNull(),
+  operation: varchar("operation", { length: 20 }).notNull(), // 'create', 'update', 'delete'
+  data: jsonb("data").notNull(),
+  status: varchar("status", { length: 20 }).default("pending").notNull(), // 'pending', 'synced', 'failed'
+  retryCount: integer("retry_count").default(0).notNull(),
+  lastAttempt: timestamp("last_attempt"),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`now()`).notNull(),
+});
+
+export const syncQueueRelations = relations(syncQueue, ({ one }) => ({
+  shop: one(shops, { fields: [syncQueue.shopId], references: [shops.id] }),
+  branch: one(branches, { fields: [syncQueue.branchId], references: [branches.id] }),
+}));
+
 // Insert schemas
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertShopSchema = createInsertSchema(shops).omit({ id: true, createdAt: true, updatedAt: true });
@@ -239,6 +274,8 @@ export const insertLoanSchema = createInsertSchema(loans).omit({ id: true, creat
 export const insertLoanRepaymentSchema = createInsertSchema(loanRepayments).omit({ id: true, createdAt: true });
 export const insertMobileMoneyConfigSchema = createInsertSchema(mobileMoneyConfigs).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertSystemSettingSchema = createInsertSchema(systemSettings).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertMarketConfigSchema = createInsertSchema(marketConfigs).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertSyncQueueSchema = createInsertSchema(syncQueue).omit({ id: true, createdAt: true, updatedAt: true });
 
 // Types
 export type InsertUser = z.infer<typeof insertUserSchema>;
@@ -261,6 +298,10 @@ export type InsertMobileMoneyConfig = z.infer<typeof insertMobileMoneyConfigSche
 export type MobileMoneyConfig = typeof mobileMoneyConfigs.$inferSelect;
 export type InsertSystemSetting = z.infer<typeof insertSystemSettingSchema>;
 export type SystemSetting = typeof systemSettings.$inferSelect;
+export type InsertMarketConfig = z.infer<typeof insertMarketConfigSchema>;
+export type MarketConfig = typeof marketConfigs.$inferSelect;
+export type InsertSyncQueue = z.infer<typeof insertSyncQueueSchema>;
+export type SyncQueue = typeof syncQueue.$inferSelect;
 
 // Additional schemas for auth
 export const loginSchema = z.object({

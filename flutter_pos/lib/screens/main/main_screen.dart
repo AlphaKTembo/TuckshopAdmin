@@ -8,6 +8,7 @@ import '../products/products_screen.dart';
 import '../analytics/analytics_screen.dart';
 import '../transactions/transactions_screen.dart';
 import '../loans/loans_screen.dart';
+import '../../services/auth_service.dart';
 import '../branches/branches_screen.dart';
 import '../profile/profile_screen.dart';
 
@@ -49,12 +50,57 @@ class _MainScreenState extends State<MainScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = context.watch<AuthService>().user;
+    final authService = context.watch<AuthService>();
+    final user = authService.user;
+    final isAdmin = user?.role == 'admin';
+    
+    // Build screens list based on user role
+    final List<Widget> availableScreens = [
+      const POSScreen(),
+      const ProductsScreen(),
+      const TransactionsScreen(),
+      const AnalyticsScreen(),
+      if (isAdmin) const LoansScreen(), // Only show loans to admin
+      const BranchesScreen(),
+      const ProfileScreen(),
+    ];
+
+    // Build navigation items based on user role
+    final List<BottomNavigationBarItem> availableItems = [
+      const BottomNavigationBarItem(
+        icon: Icon(Icons.point_of_sale),
+        label: 'POS',
+      ),
+      const BottomNavigationBarItem(
+        icon: Icon(Icons.inventory),
+        label: 'Products',
+      ),
+      const BottomNavigationBarItem(
+        icon: Icon(Icons.receipt),
+        label: 'Sales',
+      ),
+      const BottomNavigationBarItem(
+        icon: Icon(Icons.analytics),
+        label: 'Analytics',
+      ),
+      if (isAdmin) const BottomNavigationBarItem(
+        icon: Icon(Icons.account_balance),
+        label: 'Loans',
+      ),
+      const BottomNavigationBarItem(
+        icon: Icon(Icons.store),
+        label: 'Branches',
+      ),
+      const BottomNavigationBarItem(
+        icon: Icon(Icons.person),
+        label: 'Profile',
+      ),
+    ];
     
     return Scaffold(
       body: IndexedStack(
         index: _currentIndex,
-        children: _screens,
+        children: availableScreens,
       ),
       bottomNavigationBar: BottomNavigationBar(
         type: BottomNavigationBarType.fixed,
@@ -64,36 +110,7 @@ class _MainScreenState extends State<MainScreen> {
             _currentIndex = index;
           });
         },
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.point_of_sale),
-            label: 'POS',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.inventory),
-            label: 'Products',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.receipt),
-            label: 'Sales',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.analytics),
-            label: 'Analytics',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.account_balance),
-            label: 'Loans',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.store),
-            label: 'Branches',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person),
-            label: 'Profile',
-          ),
-        ],
+        items: availableItems,
       ),
       floatingActionButton: _currentIndex == 0 // Only show on POS screen
           ? Consumer<TransactionService>(

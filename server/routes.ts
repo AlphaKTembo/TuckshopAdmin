@@ -594,7 +594,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Loans management
-  app.get("/api/loans", authenticateToken, async (req, res) => {
+  app.get("/api/loans", authenticateToken, requireAdmin, async (req, res) => {
     try {
       const page = parseInt(req.query.page as string) || 1;
       const limit = parseInt(req.query.limit as string) || 20;
@@ -602,38 +602,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const shopId = req.query.shopId as string;
 
       if (shopId) {
-        // Check authorization for shop loans
-        if (req.user?.role !== 'admin') {
-          const shop = await storage.getShop(shopId);
-          if (!shop || shop.ownerId !== req.user?.userId) {
-            return res.status(403).json({ message: "Access denied" });
-          }
-        }
         const loans = await storage.getShopLoans(shopId);
         res.json({ loans, total: loans.length });
-      } else if (req.user?.role === 'admin') {
+      } else {
         const result = await storage.getAllLoans(status, page, limit);
         res.json(result);
-      } else {
-        return res.status(403).json({ message: "Access denied" });
       }
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch loans" });
     }
   });
 
-  app.post("/api/loans", authenticateToken, async (req, res) => {
+  app.post("/api/loans", authenticateToken, requireAdmin, async (req, res) => {
     try {
       const loanData = insertLoanSchema.parse(req.body);
       
-      // Verify shop ownership
+      // Verify shop exists
       const shop = await storage.getShop(loanData.shopId);
       if (!shop) {
         return res.status(404).json({ message: "Shop not found" });
-      }
-
-      if (req.user?.role !== 'admin' && shop.ownerId !== req.user?.userId) {
-        return res.status(403).json({ message: "Access denied" });
       }
 
       // Calculate risk score and loan terms
@@ -1212,6 +1199,151 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ message: "Webhook processed successfully" });
     } catch (error) {
       res.status(500).json({ message: "Webhook processing failed" });
+    }
+  });
+
+  // Market configuration endpoints
+  app.get("/api/markets", authenticateToken, async (req, res) => {
+    try {
+      // Basic market configs for demo
+      const markets = [
+        {
+          id: '1',
+          country: 'Zimbabwe',
+          currency: 'USD',
+          currencySymbol: '$',
+          isActive: true,
+          taxRate: '0.15',
+          mobileMoneyProviders: ['EcoCash', 'OneMoney'],
+          timeZone: 'Africa/Harare',
+        },
+        {
+          id: '2',
+          country: 'Kenya',
+          currency: 'KES',
+          currencySymbol: 'KSh',
+          isActive: true,
+          taxRate: '0.16',
+          mobileMoneyProviders: ['M-Pesa', 'Airtel Money'],
+          timeZone: 'Africa/Nairobi',
+        }
+      ];
+      res.json(markets);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch markets" });
+    }
+  });
+
+  app.get("/api/markets/active", async (req, res) => {
+    try {
+      const markets = [
+        {
+          id: '1',
+          country: 'Zimbabwe',
+          currency: 'USD',
+          currencySymbol: '$',
+          isActive: true,
+          taxRate: '0.15',
+          mobileMoneyProviders: ['EcoCash', 'OneMoney'],
+          timeZone: 'Africa/Harare',
+        }
+      ];
+      res.json(markets);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch active markets" });
+    }
+  });
+
+  // Catalog sync endpoints for offline support
+  app.get("/api/catalog/version", authenticateToken, async (req, res) => {
+    try {
+      const version = Date.now().toString();
+      res.json({ version });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get catalog version" });
+    }
+  });
+
+  app.get("/api/catalog/sync", authenticateToken, async (req, res) => {
+    try {
+      const userId = req.user!.userId;
+      const userShops = await storage.getShopsByOwner(userId);
+      
+      if (userShops.length === 0) {
+        return res.status(403).json({ message: "No shops found for user" });
+      }
+
+      const shopId = userShops[0].id;
+      const products = await storage.getShopProducts(shopId);
+      
+      // Get categories (basic list for now)
+      const categories = ['Food', 'Beverages', 'Electronics', 'Clothing', 'General'];
+      
+      const version = Date.now().toString();
+      
+      res.json({
+        version,
+        products,
+        categories,
+        lastUpdated: new Date().toISOString(),
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to sync catalog" });
+    }
+  });
+
+  // Sync queue endpoints
+  app.get("/api/sync/status", authenticateToken, async (req, res) => {
+    try {
+      res.json({ 
+        pendingCount: 0,
+        lastSync: new Date().toISOString(),
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get sync status" });
+    }
+  });
+
+  app.post("/api/sync/batch", authenticateToken, async (req, res) => {
+    try {
+      const { items } = req.body;
+      const results = [];
+      
+      for (const item of items) {
+        try {
+          let result;
+          switch (item.entityType) {
+            case 'transaction':
+              if (item.operation === 'create') {
+                result = await storage.createTransaction(item.data);
+              }
+              break;
+            case 'product':
+              if (item.operation === 'create') {
+                result = await storage.createProduct(item.data);
+              } else if (item.operation === 'update') {
+                result = await storage.updateProduct(item.data.id, item.data);
+              }
+              break;
+          }
+          
+          results.push({
+            id: item.id,
+            success: true,
+            result,
+          });
+        } catch (error) {
+          results.push({
+            id: item.id,
+            success: false,
+            error: error.message,
+          });
+        }
+      }
+      
+      res.json({ results });
+    } catch (error) {
+      res.status(500).json({ message: "Batch sync failed" });
     }
   });
 

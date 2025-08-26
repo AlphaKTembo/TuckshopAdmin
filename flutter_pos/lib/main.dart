@@ -5,6 +5,8 @@ import 'services/api_service.dart';
 import 'services/auth_service.dart';
 import 'services/product_service.dart';
 import 'services/transaction_service.dart';
+import 'services/offline_sync_service.dart';
+import 'services/offline_cart_service.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/main/main_screen.dart';
 import 'theme/app_theme.dart';
@@ -37,6 +39,19 @@ class TuckShopPOSApp extends StatelessWidget {
         ),
         ChangeNotifierProvider<TransactionService>(
           create: (context) => TransactionService(context.read<ApiService>()),
+        ),
+        Provider<OfflineSyncService>(
+          create: (context) => OfflineSyncService(
+            context.read<SharedPreferences>(),
+            context.read<ApiService>(),
+          ),
+        ),
+        ChangeNotifierProvider<OfflineCartService>(
+          create: (context) => OfflineCartService(
+            context.read<SharedPreferences>(),
+            context.read<OfflineSyncService>(),
+            context.read<ApiService>(),
+          ),
         ),
       ],
       child: MaterialApp(
