@@ -622,28 +622,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Transactions management
   app.get("/api/transactions", authenticateToken, async (req, res) => {
     try {
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
       const page = parseInt(req.query.page as string) || 1;
       const limit = parseInt(req.query.limit as string) || 20;
       const shopId = req.query.shopId as string;
 
       let result;
+      
       if (shopId) {
-        // Check authorization for shop transactions
-        if (req.user?.role !== 'admin') {
+        // Check authorization for specific shop transactions
+        let hasAccess = false;
+        
+        if (userRole === 'admin') {
+          hasAccess = true;
+        } else if (userRole === 'business_owner') {
           const shop = await storage.getShop(shopId);
-          if (!shop || shop.ownerId !== req.user?.userId) {
-            return res.status(403).json({ message: "Access denied" });
-          }
+          hasAccess = shop && shop.ownerId === userId;
+        } else if (userRole === 'branch_manager' || userRole === 'cashier') {
+          const branches = await storage.getBranchesByManager(userId);
+          hasAccess = branches.some(branch => branch.shopId === shopId);
         }
+        
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+        
         result = await storage.getShopTransactions(shopId, page, limit);
-      } else if (req.user?.role === 'admin') {
-        result = await storage.getAllTransactions(page, limit);
       } else {
-        return res.status(403).json({ message: "Access denied" });
+        // No specific shopId provided - return user's accessible transactions
+        if (userRole === 'admin') {
+          result = await storage.getAllTransactions(page, limit);
+        } else if (userRole === 'business_owner') {
+          // For business owners, get transactions from their shops
+          const shops = await storage.getShopsByOwner(userId);
+          if (shops.length === 0) {
+            return res.status(404).json({ message: "No shop found" });
+          }
+          result = await storage.getShopTransactions(shops[0].id, page, limit);
+        } else if (userRole === 'branch_manager' || userRole === 'cashier') {
+          // For branch staff, get transactions from their branch's shop
+          const branches = await storage.getBranchesByManager(userId);
+          if (branches.length === 0) {
+            return res.status(404).json({ message: "No branch found for user" });
+          }
+          result = await storage.getShopTransactions(branches[0].shopId, page, limit);
+        } else {
+          return res.status(403).json({ message: "Access denied" });
+        }
       }
 
       res.json(result);
     } catch (error) {
+      console.error("Error fetching transactions:", error);
       res.status(500).json({ message: "Failed to fetch transactions" });
     }
   });
