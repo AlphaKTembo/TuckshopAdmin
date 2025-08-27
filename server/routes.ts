@@ -1209,18 +1209,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Shop Dashboard Routes (for shop owners)
   app.get("/api/shop/metrics", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      if (!['business_owner', 'branch_manager', 'cashier'].includes(userRole)) {
         return res.status(403).json({ message: "Access denied" });
       }
 
-      // Get shop owned by user
-      const shops = await storage.getShopsByOwner(req.user.userId);
-      if (shops.length === 0) {
-        return res.status(404).json({ message: "No shop found" });
+      let shopId;
+      
+      if (userRole === 'branch_manager' || userRole === 'cashier') {
+        // For branch staff, find their branch and get the shop
+        const branches = await storage.getBranchesByManager(userId);
+        if (branches.length === 0) {
+          return res.status(404).json({ message: "No branch found for user" });
+        }
+        shopId = branches[0].shopId;
+      } else if (userRole === 'business_owner') {
+        // For business owners, get their own shop
+        const shops = await storage.getShopsByOwner(userId);
+        if (shops.length === 0) {
+          return res.status(404).json({ message: "No shop found for user" });
+        }
+        shopId = shops[0].id;
       }
       
-      const shop = shops[0]; // Assuming one shop per owner for now
-      const transactions = await storage.getShopTransactions(shop.id, 1, 1000);
+      const transactions = await storage.getShopTransactions(shopId, 1, 1000);
       
       // Calculate metrics
       const totalSales = transactions.transactions
