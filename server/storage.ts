@@ -32,6 +32,7 @@ export interface IStorage {
   getAllBranches(): Promise<Branch[]>;
   getBranchesByShop(shopId: string): Promise<Branch[]>;
   getBranchesByShops(shopIds: string[]): Promise<Branch[]>;
+  getBranchesByManager(managerId: string): Promise<Branch[]>;
   createBranch(branch: InsertBranch): Promise<Branch>;
   updateBranch(id: string, updates: Partial<InsertBranch>): Promise<Branch>;
   deleteBranch(id: string): Promise<void>;
@@ -218,6 +219,14 @@ export class DatabaseStorage implements IStorage {
     const result = await db.select()
       .from(branches)
       .where(inArray(branches.shopId, shopIds))
+      .orderBy(desc(branches.createdAt));
+    return result;
+  }
+
+  async getBranchesByManager(managerId: string): Promise<Branch[]> {
+    const result = await db.select()
+      .from(branches)
+      .where(eq(branches.managerId, managerId))
       .orderBy(desc(branches.createdAt));
     return result;
   }

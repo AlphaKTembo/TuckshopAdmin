@@ -100,6 +100,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get current user info (for Flutter app)
+  app.get("/api/auth/me", authenticateToken, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.user!.userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      res.json({
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        role: user.role,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        phone: user.phone,
+      });
+    } catch (error) {
+      console.error("Error fetching current user:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   // Shop owner registration (user + shop creation)
   app.post("/api/auth/register-shop-owner", async (req, res) => {
     try {
@@ -1193,6 +1216,76 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(metrics);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch shop metrics" });
+    }
+  });
+
+  // Get products for current user's shop (for Flutter app)
+  app.get("/api/shop/products", authenticateToken, async (req, res) => {
+    try {
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      let shopId;
+      
+      if (userRole === 'branch_manager' || userRole === 'cashier') {
+        // For branch staff, find their branch and get the shop
+        const branches = await storage.getBranchesByManager(userId);
+        if (branches.length === 0) {
+          return res.status(404).json({ message: "No branch found for user" });
+        }
+        shopId = branches[0].shopId;
+      } else if (userRole === 'business_owner') {
+        // For business owners, get their own shop
+        const shops = await storage.getShopsByOwner(userId);
+        if (shops.length === 0) {
+          return res.status(404).json({ message: "No shop found for user" });
+        }
+        shopId = shops[0].id;
+      } else {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const products = await storage.getShopProducts(shopId);
+      res.json(products);
+    } catch (error) {
+      console.error("Error fetching shop products:", error);
+      res.status(500).json({ message: "Failed to fetch products" });
+    }
+  });
+
+  // Get transactions for current user's shop (for Flutter app)
+  app.get("/api/shop/transactions", authenticateToken, async (req, res) => {
+    try {
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      const page = parseInt(req.query.page as string) || 1;
+      const limit = parseInt(req.query.limit as string) || 50;
+      
+      let shopId;
+      
+      if (userRole === 'branch_manager' || userRole === 'cashier') {
+        // For branch staff, find their branch and get the shop
+        const branches = await storage.getBranchesByManager(userId);
+        if (branches.length === 0) {
+          return res.status(404).json({ message: "No branch found for user" });
+        }
+        shopId = branches[0].shopId;
+      } else if (userRole === 'business_owner') {
+        // For business owners, get their own shop
+        const shops = await storage.getShopsByOwner(userId);
+        if (shops.length === 0) {
+          return res.status(404).json({ message: "No shop found for user" });
+        }
+        shopId = shops[0].id;
+      } else {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const result = await storage.getShopTransactions(shopId, page, limit);
+      res.json(result);
+    } catch (error) {
+      console.error("Error fetching shop transactions:", error);
+      res.status(500).json({ message: "Failed to fetch transactions" });
     }
   });
 
