@@ -974,18 +974,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Shop-scoped expenses endpoint
   app.get("/api/expenses", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      if (!['business_owner', 'branch_manager', 'cashier'].includes(userRole)) {
         return res.status(403).json({ message: "Access denied" });
       }
 
-      // Get shop owned by user
-      const shops = await storage.getShopsByOwner(req.user.userId);
-      if (shops.length === 0) {
-        return res.status(404).json({ message: "No shop found" });
+      let shopId;
+      
+      if (userRole === 'branch_manager' || userRole === 'cashier') {
+        // For branch staff, find their branch and get the shop
+        const branches = await storage.getBranchesByManager(userId);
+        if (branches.length === 0) {
+          return res.status(404).json({ message: "No branch found for user" });
+        }
+        shopId = branches[0].shopId;
+      } else if (userRole === 'business_owner') {
+        // For business owners, get their own shop
+        const shops = await storage.getShopsByOwner(userId);
+        if (shops.length === 0) {
+          return res.status(404).json({ message: "No shop found for user" });
+        }
+        shopId = shops[0].id;
       }
       
-      const shop = shops[0];
-      const expenses = await storage.getShopExpenses(shop.id);
+      const expenses = await storage.getShopExpenses(shopId);
       res.json({ expenses });
     } catch (error) {
       console.error("Error fetching expenses:", error);
@@ -995,19 +1009,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/expenses", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      if (!['business_owner', 'branch_manager', 'cashier'].includes(userRole)) {
         return res.status(403).json({ message: "Access denied" });
       }
 
-      // Get shop owned by user
-      const shops = await storage.getShopsByOwner(req.user.userId);
-      if (shops.length === 0) {
-        return res.status(404).json({ message: "No shop found" });
+      let shopId;
+      
+      if (userRole === 'branch_manager' || userRole === 'cashier') {
+        // For branch staff, find their branch and get the shop
+        const branches = await storage.getBranchesByManager(userId);
+        if (branches.length === 0) {
+          return res.status(404).json({ message: "No branch found for user" });
+        }
+        shopId = branches[0].shopId;
+      } else if (userRole === 'business_owner') {
+        // For business owners, get their own shop
+        const shops = await storage.getShopsByOwner(userId);
+        if (shops.length === 0) {
+          return res.status(404).json({ message: "No shop found for user" });
+        }
+        shopId = shops[0].id;
       }
       
-      const shop = shops[0];
       const expenseData = insertExpenseSchema.parse(req.body);
-      expenseData.shopId = shop.id;
+      expenseData.shopId = shopId;
 
       const expense = await storage.createExpense(expenseData);
       res.status(201).json(expense);
@@ -1019,21 +1047,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/expenses/:id", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      if (!['business_owner', 'branch_manager', 'cashier'].includes(userRole)) {
         return res.status(403).json({ message: "Access denied" });
       }
 
-      // Get shop owned by user
-      const shops = await storage.getShopsByOwner(req.user.userId);
-      if (shops.length === 0) {
-        return res.status(404).json({ message: "No shop found" });
-      }
+      let shopId;
       
-      const shop = shops[0];
+      if (userRole === 'branch_manager' || userRole === 'cashier') {
+        // For branch staff, find their branch and get the shop
+        const branches = await storage.getBranchesByManager(userId);
+        if (branches.length === 0) {
+          return res.status(404).json({ message: "No branch found for user" });
+        }
+        shopId = branches[0].shopId;
+      } else if (userRole === 'business_owner') {
+        // For business owners, get their own shop
+        const shops = await storage.getShopsByOwner(userId);
+        if (shops.length === 0) {
+          return res.status(404).json({ message: "No shop found for user" });
+        }
+        shopId = shops[0].id;
+      }
       
       // Verify expense belongs to shop
       const expense = await storage.getExpense(req.params.id);
-      if (!expense || expense.shopId !== shop.id) {
+      if (!expense || expense.shopId !== shopId) {
         return res.status(404).json({ message: "Expense not found" });
       }
 
@@ -1042,6 +1083,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error deleting expense:", error);
       res.status(500).json({ message: "Failed to delete expense" });
+    }
+  });
+
+  // Get current user's branch info (for Flutter app)
+  app.get("/api/branch/current", authenticateToken, async (req, res) => {
+    try {
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      if (!['branch_manager', 'cashier'].includes(userRole)) {
+        return res.status(403).json({ message: "Access denied - branch staff only" });
+      }
+
+      const branches = await storage.getBranchesByManager(userId);
+      if (branches.length === 0) {
+        return res.status(404).json({ message: "No branch found for user" });
+      }
+
+      const branch = branches[0];
+      res.json({
+        id: branch.id,
+        name: branch.name,
+        address: branch.address,
+        phone: branch.phone,
+        shopId: branch.shopId,
+        status: branch.status,
+        monthlyTarget: branch.monthlyTarget,
+        managerId: branch.managerId
+      });
+    } catch (error) {
+      console.error("Error fetching current branch:", error);
+      res.status(500).json({ message: "Failed to fetch branch info" });
     }
   });
 
