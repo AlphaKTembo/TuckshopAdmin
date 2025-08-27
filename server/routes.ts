@@ -1289,6 +1289,118 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Create product for current user's shop (for Flutter app)
+  app.post("/api/shop/products", authenticateToken, async (req, res) => {
+    try {
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      const productData = insertProductSchema.parse(req.body);
+      
+      let shopId;
+      
+      if (userRole === 'branch_manager' || userRole === 'cashier') {
+        // For branch staff, find their branch and get the shop
+        const branches = await storage.getBranchesByManager(userId);
+        if (branches.length === 0) {
+          return res.status(404).json({ message: "No branch found for user" });
+        }
+        shopId = branches[0].shopId;
+      } else if (userRole === 'business_owner') {
+        // For business owners, get their own shop
+        const shops = await storage.getShopsByOwner(userId);
+        if (shops.length === 0) {
+          return res.status(404).json({ message: "No shop found for user" });
+        }
+        shopId = shops[0].id;
+      } else {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Add shopId to product data
+      const productWithShop = { ...productData, shopId };
+      const product = await storage.createProduct(productWithShop);
+      res.status(201).json(product);
+    } catch (error) {
+      console.error("Error creating product:", error);
+      res.status(400).json({ message: "Failed to create product" });
+    }
+  });
+
+  // Update product for current user's shop (for Flutter app)
+  app.put("/api/shop/products/:id", authenticateToken, async (req, res) => {
+    try {
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      const productId = req.params.id;
+      const updateData = insertProductSchema.partial().parse(req.body);
+      
+      // Check if product exists and user has access
+      const existingProduct = await storage.getProduct(productId);
+      if (!existingProduct) {
+        return res.status(404).json({ message: "Product not found" });
+      }
+      
+      let hasAccess = false;
+      
+      if (userRole === 'branch_manager' || userRole === 'cashier') {
+        // For branch staff, check if product belongs to their shop
+        const branches = await storage.getBranchesByManager(userId);
+        hasAccess = branches.some(branch => branch.shopId === existingProduct.shopId);
+      } else if (userRole === 'business_owner') {
+        // For business owners, check if they own the shop
+        const shops = await storage.getShopsByOwner(userId);
+        hasAccess = shops.some(shop => shop.id === existingProduct.shopId);
+      }
+      
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const product = await storage.updateProduct(productId, updateData);
+      res.json(product);
+    } catch (error) {
+      console.error("Error updating product:", error);
+      res.status(400).json({ message: "Failed to update product" });
+    }
+  });
+
+  // Delete product for current user's shop (for Flutter app)
+  app.delete("/api/shop/products/:id", authenticateToken, async (req, res) => {
+    try {
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      const productId = req.params.id;
+      
+      // Check if product exists and user has access
+      const existingProduct = await storage.getProduct(productId);
+      if (!existingProduct) {
+        return res.status(404).json({ message: "Product not found" });
+      }
+      
+      let hasAccess = false;
+      
+      if (userRole === 'branch_manager' || userRole === 'cashier') {
+        // For branch staff, check if product belongs to their shop
+        const branches = await storage.getBranchesByManager(userId);
+        hasAccess = branches.some(branch => branch.shopId === existingProduct.shopId);
+      } else if (userRole === 'business_owner') {
+        // For business owners, check if they own the shop
+        const shops = await storage.getShopsByOwner(userId);
+        hasAccess = shops.some(shop => shop.id === existingProduct.shopId);
+      }
+      
+      if (!hasAccess) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      await storage.deleteProduct(productId);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting product:", error);
+      res.status(500).json({ message: "Failed to delete product" });
+    }
+  });
+
   app.get("/api/shop/sales", authenticateToken, async (req, res) => {
     try {
       if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {

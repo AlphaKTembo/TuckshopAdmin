@@ -3,7 +3,7 @@ import 'package:http/http.dart' as http;
 import '../models/api_response.dart';
 
 class ApiService {
-  static const String baseUrl = 'https://your-backend-url.com'; // Replace with actual URL
+  static const String baseUrl = 'http://localhost:5000'; // Update this to your server URL
   
   String? _authToken;
 
@@ -76,12 +76,25 @@ class ApiService {
   }
 
   ApiResponse<T> _handleResponse<T>(http.Response response) {
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      final data = json.decode(response.body);
-      return ApiResponse.success(data);
-    } else {
-      final error = json.decode(response.body);
-      return ApiResponse.error(error['message'] ?? 'Unknown error');
+    try {
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final data = json.decode(response.body);
+        return ApiResponse.success(data);
+      } else {
+        // Handle error responses
+        final error = json.decode(response.body);
+        String errorMessage = error['message'] ?? 'Unknown error';
+        
+        // Debug: Print status code and response for troubleshooting
+        print('API Error: ${response.statusCode} - $errorMessage');
+        
+        return ApiResponse.error(errorMessage);
+      }
+    } catch (e) {
+      // Handle JSON parsing errors
+      print('Response parsing error: $e');
+      print('Response body: ${response.body}');
+      return ApiResponse.error('Failed to parse response');
     }
   }
 }
