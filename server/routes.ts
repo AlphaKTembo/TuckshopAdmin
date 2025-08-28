@@ -414,14 +414,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Reset branch credentials endpoint
   app.post("/api/branches/:id/reset-credentials", authenticateToken, async (req, res) => {
     try {
-      console.log("=== RESET CREDENTIALS START ===");
       const branchId = req.params.id;
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      console.log("Branch ID:", branchId, "User ID:", userId, "Role:", userRole);
       
       const existingBranch = await storage.getBranchById(branchId);
-      console.log("Found branch:", existingBranch ? "YES" : "NO");
       if (!existingBranch) {
         return res.status(404).json({ message: "Branch not found" });
       }
@@ -430,50 +427,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (userRole !== 'admin') {
         const userShops = await storage.getShopsByOwner(userId);
         const hasAccess = userShops.some(shop => shop.id === existingBranch.shopId);
-        console.log("Permission check - hasAccess:", hasAccess);
         if (!hasAccess) {
           return res.status(403).json({ message: "Access denied" });
         }
       }
       
       // Generate new credentials
-      console.log("Generating credentials for branch:", existingBranch.name);
       const newCredentials = generateBranchCredentials(existingBranch.name);
-      console.log("Generated credentials:", newCredentials);
       const hashedPassword = await bcrypt.hash(newCredentials.password, 10);
       
       // Update the existing manager user
       if (existingBranch.managerId) {
-        console.log("Updating manager user:", existingBranch.managerId);
         await storage.updateUser(existingBranch.managerId, {
           username: newCredentials.username,
           password: hashedPassword,
           email: `${newCredentials.username}@branch.local`
         });
-        console.log("Manager user updated successfully");
       }
       
       // Update branch with new credentials
-      console.log("Updating branch with new credentials");
       await storage.updateBranch(branchId, {
         managerUsername: newCredentials.username,
         managerPassword: hashedPassword
       });
-      console.log("Branch updated successfully");
       
       // Return new credentials
-      const responseData = {
+      res.json({
         message: "Credentials reset successfully",
         credentials: {
           username: newCredentials.username,
           password: newCredentials.password
         }
-      };
-      console.log("SENDING RESPONSE:", JSON.stringify(responseData, null, 2));
-      res.json(responseData);
+      });
     } catch (error) {
-      console.error("ERROR in reset credentials:", error);
-      res.status(500).json({ message: "Failed to reset credentials", error: error.message });
+      console.error("Error resetting branch credentials:", error);
+      res.status(500).json({ message: "Failed to reset credentials" });
     }
   });
 
@@ -1997,6 +1985,148 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       res.status(500).json({ message: "Failed to sync catalog" });
+    }
+  });
+
+  // ========== BRANCH MANAGER PRODUCT MANAGEMENT ==========
+  
+  // Get products for a specific branch (branch manager access)
+  app.get("/api/branches/:branchId/products", authenticateToken, async (req, res) => {
+    try {
+      const branchId = req.params.branchId;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      // Get branch info to verify access
+      const branch = await storage.getBranchById(branchId);
+      if (!branch) {
+        return res.status(404).json({ message: "Branch not found" });
+      }
+      
+      // Check permissions - branch manager must manage this branch or be admin
+      if (userRole !== 'admin' && branch.managerId !== userId) {
+        return res.status(403).json({ message: "Access denied - you can only manage your assigned branch" });
+      }
+      
+      const products = await storage.getBranchProducts(branchId);
+      res.json(products);
+    } catch (error) {
+      console.error("Error fetching branch products:", error);
+      res.status(500).json({ message: "Failed to fetch branch products" });
+    }
+  });
+  
+  // Create a product for a specific branch (branch manager access)
+  app.post("/api/branches/:branchId/products", authenticateToken, async (req, res) => {
+    try {
+      const branchId = req.params.branchId;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      // Get branch info to verify access and get shop info
+      const branch = await storage.getBranchById(branchId);
+      if (!branch) {
+        return res.status(404).json({ message: "Branch not found" });
+      }
+      
+      // Check permissions - branch manager must manage this branch or be admin
+      if (userRole !== 'admin' && branch.managerId !== userId) {
+        return res.status(403).json({ message: "Access denied - you can only manage your assigned branch" });
+      }
+      
+      // Validate product data
+      const productData = insertProductSchema.parse(req.body);
+      
+      // Set the shopId (linked to shop owner) and branchId (specific to this branch)
+      productData.shopId = branch.shopId;
+      productData.branchId = branchId;
+      
+      const product = await storage.createProduct(productData);
+      res.status(201).json(product);
+    } catch (error) {
+      console.error("Error creating branch product:", error);
+      if (error.name === 'ZodError') {
+        res.status(400).json({ message: "Invalid product data", errors: error.errors });
+      } else {
+        res.status(500).json({ message: "Failed to create product" });
+      }
+    }
+  });
+  
+  // Update a product in a specific branch (branch manager access)
+  app.put("/api/branches/:branchId/products/:productId", authenticateToken, async (req, res) => {
+    try {
+      const branchId = req.params.branchId;
+      const productId = req.params.productId;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      // Get branch info to verify access
+      const branch = await storage.getBranchById(branchId);
+      if (!branch) {
+        return res.status(404).json({ message: "Branch not found" });
+      }
+      
+      // Check permissions - branch manager must manage this branch or be admin
+      if (userRole !== 'admin' && branch.managerId !== userId) {
+        return res.status(403).json({ message: "Access denied - you can only manage your assigned branch" });
+      }
+      
+      // Verify product exists and belongs to this branch
+      const product = await storage.getProduct(productId);
+      if (!product || product.branchId !== branchId) {
+        return res.status(404).json({ message: "Product not found in this branch" });
+      }
+      
+      // Validate update data
+      const updates = insertProductSchema.partial().parse(req.body);
+      
+      // Prevent changing shopId or branchId
+      delete updates.shopId;
+      delete updates.branchId;
+      
+      const updatedProduct = await storage.updateProduct(productId, updates);
+      res.json(updatedProduct);
+    } catch (error) {
+      console.error("Error updating branch product:", error);
+      if (error.name === 'ZodError') {
+        res.status(400).json({ message: "Invalid update data", errors: error.errors });
+      } else {
+        res.status(500).json({ message: "Failed to update product" });
+      }
+    }
+  });
+  
+  // Delete a product from a specific branch (branch manager access)
+  app.delete("/api/branches/:branchId/products/:productId", authenticateToken, async (req, res) => {
+    try {
+      const branchId = req.params.branchId;
+      const productId = req.params.productId;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      // Get branch info to verify access
+      const branch = await storage.getBranchById(branchId);
+      if (!branch) {
+        return res.status(404).json({ message: "Branch not found" });
+      }
+      
+      // Check permissions - branch manager must manage this branch or be admin
+      if (userRole !== 'admin' && branch.managerId !== userId) {
+        return res.status(403).json({ message: "Access denied - you can only manage your assigned branch" });
+      }
+      
+      // Verify product exists and belongs to this branch
+      const product = await storage.getProduct(productId);
+      if (!product || product.branchId !== branchId) {
+        return res.status(404).json({ message: "Product not found in this branch" });
+      }
+      
+      await storage.deleteProduct(productId);
+      res.json({ message: "Product deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting branch product:", error);
+      res.status(500).json({ message: "Failed to delete product" });
     }
   });
 

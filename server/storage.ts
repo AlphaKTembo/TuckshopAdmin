@@ -49,6 +49,7 @@ export interface IStorage {
   // Product management
   getProduct(id: string): Promise<Product | undefined>;
   getShopProducts(shopId: string): Promise<Product[]>;
+  getBranchProducts(branchId: string): Promise<Product[]>;
   createProduct(product: InsertProduct): Promise<Product>;
   updateProduct(id: string, updates: Partial<InsertProduct>): Promise<Product>;
   deleteProduct(id: string): Promise<void>;
@@ -336,6 +337,12 @@ export class DatabaseStorage implements IStorage {
   async getShopProducts(shopId: string): Promise<Product[]> {
     return await db.select().from(products)
       .where(and(eq(products.shopId, shopId), eq(products.isActive, true)))
+      .orderBy(asc(products.name));
+  }
+
+  async getBranchProducts(branchId: string): Promise<Product[]> {
+    return await db.select().from(products)
+      .where(and(eq(products.branchId, branchId), eq(products.isActive, true)))
       .orderBy(asc(products.name));
   }
 
