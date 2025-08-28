@@ -414,11 +414,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Reset branch credentials endpoint
   app.post("/api/branches/:id/reset-credentials", authenticateToken, async (req, res) => {
     try {
+      console.log("=== RESET CREDENTIALS START ===");
       const branchId = req.params.id;
       const userId = req.user!.userId;
       const userRole = req.user!.role;
+      console.log("Branch ID:", branchId, "User ID:", userId, "Role:", userRole);
       
       const existingBranch = await storage.getBranchById(branchId);
+      console.log("Found branch:", existingBranch ? "YES" : "NO");
       if (!existingBranch) {
         return res.status(404).json({ message: "Branch not found" });
       }
@@ -427,41 +430,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (userRole !== 'admin') {
         const userShops = await storage.getShopsByOwner(userId);
         const hasAccess = userShops.some(shop => shop.id === existingBranch.shopId);
+        console.log("Permission check - hasAccess:", hasAccess);
         if (!hasAccess) {
           return res.status(403).json({ message: "Access denied" });
         }
       }
       
       // Generate new credentials
+      console.log("Generating credentials for branch:", existingBranch.name);
       const newCredentials = generateBranchCredentials(existingBranch.name);
+      console.log("Generated credentials:", newCredentials);
       const hashedPassword = await bcrypt.hash(newCredentials.password, 10);
       
       // Update the existing manager user
       if (existingBranch.managerId) {
+        console.log("Updating manager user:", existingBranch.managerId);
         await storage.updateUser(existingBranch.managerId, {
           username: newCredentials.username,
           password: hashedPassword,
           email: `${newCredentials.username}@branch.local`
         });
+        console.log("Manager user updated successfully");
       }
       
       // Update branch with new credentials
+      console.log("Updating branch with new credentials");
       await storage.updateBranch(branchId, {
         managerUsername: newCredentials.username,
         managerPassword: hashedPassword
       });
+      console.log("Branch updated successfully");
       
       // Return new credentials
-      res.json({
+      const responseData = {
         message: "Credentials reset successfully",
         credentials: {
           username: newCredentials.username,
           password: newCredentials.password
         }
-      });
+      };
+      console.log("SENDING RESPONSE:", JSON.stringify(responseData, null, 2));
+      res.json(responseData);
     } catch (error) {
-      console.error("Error resetting branch credentials:", error);
-      res.status(500).json({ message: "Failed to reset credentials" });
+      console.error("ERROR in reset credentials:", error);
+      res.status(500).json({ message: "Failed to reset credentials", error: error.message });
     }
   });
 
