@@ -173,10 +173,24 @@ export default function Branches() {
   const resetCredentialsMutation = useMutation({
     mutationFn: (branchId: string) => apiRequest("POST", `/api/branches/${branchId}/reset-credentials`),
     onSuccess: (data: any) => {
-      console.log("Full reset credentials response:", data);
-      // Handle both possible response formats
-      const credentials = data.credentials || data;
-      console.log("Extracted credentials:", credentials);
+      console.log("FULL API RESPONSE:", JSON.stringify(data, null, 2));
+      
+      // Try multiple ways to extract credentials
+      let credentials = null;
+      if (data?.credentials) {
+        credentials = data.credentials;
+        console.log("Found credentials in data.credentials:", credentials);
+      } else if (data?.username && data?.password) {
+        credentials = { username: data.username, password: data.password };
+        console.log("Found credentials directly in data:", credentials);
+      } else {
+        console.log("NO CREDENTIALS FOUND - Raw data:", data);
+        // Show the raw data in alert for debugging
+        alert(`DEBUG: Raw API Response:\n${JSON.stringify(data, null, 2)}`);
+        return;
+      }
+      
+      console.log("FINAL CREDENTIALS TO SET:", credentials);
       setResetCredentials(credentials);
       queryClient.invalidateQueries({ queryKey: ["/api/branches"] });
       toast({
