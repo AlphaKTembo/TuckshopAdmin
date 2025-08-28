@@ -171,7 +171,28 @@ export default function Branches() {
 
   // Reset credentials mutation
   const resetCredentialsMutation = useMutation({
-    mutationFn: (branchId: string) => apiRequest("POST", `/api/branches/${branchId}/reset-credentials`),
+    mutationFn: async (branchId: string) => {
+      console.log("Making API request to reset credentials...");
+      const response = await fetch(`/api/branches/${branchId}/reset-credentials`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+        }
+      });
+      
+      console.log("Raw response status:", response.status);
+      const responseText = await response.text();
+      console.log("Raw response text:", responseText);
+      
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${responseText}`);
+      }
+      
+      const data = JSON.parse(responseText);
+      console.log("Parsed response data:", data);
+      return data;
+    },
     onSuccess: (data: any) => {
       console.log("FULL API RESPONSE:", JSON.stringify(data, null, 2));
       
