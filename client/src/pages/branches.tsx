@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { Sidebar } from "@/components/layout/sidebar";
@@ -200,7 +200,7 @@ export default function Branches() {
   };
 
   // Effect to show alert when credentials are set
-  React.useEffect(() => {
+  useEffect(() => {
     if (resetCredentials) {
       console.log("Credentials available, should show dialog:", resetCredentials);
       // Also show a browser alert as backup
@@ -688,13 +688,13 @@ export default function Branches() {
                             <div>
                               <label className="text-xs font-medium text-blue-700 uppercase tracking-wide">Username</label>
                               <div className="mt-1 flex items-center justify-between bg-white border border-blue-200 rounded px-3 py-2">
-                                <span className="font-mono text-sm text-gray-800 select-all">{branch.managerUsername || 'Not available'}</span>
-                                {branch.managerUsername && (
+                                <span className="font-mono text-sm text-gray-800 select-all">{(branch as any).managerUsername || 'Not available'}</span>
+                                {(branch as any).managerUsername && (
                                   <Button
                                     size="sm"
                                     variant="ghost"
                                     onClick={() => {
-                                      navigator.clipboard.writeText(branch.managerUsername);
+                                      navigator.clipboard.writeText((branch as any).managerUsername);
                                       toast({ title: "Username copied to clipboard!" });
                                     }}
                                     className="h-8 w-8 p-0 hover:bg-blue-100"
