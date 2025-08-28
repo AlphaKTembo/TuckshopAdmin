@@ -568,47 +568,45 @@ export default function Branches() {
                             <div>
                               <label className="text-xs font-medium text-blue-700 uppercase tracking-wide">Username</label>
                               <div className="mt-1 flex items-center justify-between bg-white border border-blue-200 rounded px-3 py-2">
-                                <span className="font-mono text-sm text-gray-800">{branch.id.slice(0, 8)}_manager</span>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => {
-                                    navigator.clipboard.writeText(`${branch.id.slice(0, 8)}_manager`);
-                                    toast({ title: "Username copied to clipboard" });
-                                  }}
-                                  className="h-6 w-6 p-0"
-                                >
-                                  📋
-                                </Button>
+                                <span className="font-mono text-sm text-gray-800">{branch.managerUsername || 'Not available'}</span>
+                                {branch.managerUsername && (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => {
+                                      navigator.clipboard.writeText(branch.managerUsername);
+                                      toast({ title: "Username copied to clipboard" });
+                                    }}
+                                    className="h-6 w-6 p-0"
+                                  >
+                                    📋
+                                  </Button>
+                                )}
                               </div>
                             </div>
                             <div>
-                              <label className="text-xs font-medium text-blue-700 uppercase tracking-wide">Password</label>
-                              <div className="mt-1 flex items-center justify-between bg-white border border-blue-200 rounded px-3 py-2">
-                                <span className="font-mono text-sm text-gray-800">branch_{branch.id.slice(-8)}</span>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => {
-                                    navigator.clipboard.writeText(`branch_${branch.id.slice(-8)}`);
-                                    toast({ title: "Password copied to clipboard" });
-                                  }}
-                                  className="h-6 w-6 p-0"
-                                >
-                                  📋
-                                </Button>
+                              <label className="text-xs font-medium text-red-700 uppercase tracking-wide">Password</label>
+                              <div className="mt-1 bg-red-50 border border-red-200 rounded px-3 py-2">
+                                <span className="text-sm text-red-700">⚠️ Password not retrievable (stored securely)</span>
                               </div>
+                              <p className="text-xs text-red-600 mt-1">
+                                Passwords are only shown once during branch creation for security.
+                              </p>
                             </div>
                           </div>
                         </div>
-                        <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-                          <div className="flex items-center">
-                            <svg className="w-5 h-5 text-green-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
-                              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+                          <div className="flex items-start">
+                            <svg className="w-5 h-5 text-amber-600 mr-2 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                              <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
                             </svg>
-                            <span className="text-sm text-green-800">
-                              <strong>Mobile App Setup:</strong> Use these credentials to login to the Flutter POS app for branch operations.
-                            </span>
+                            <div className="text-sm">
+                              <p className="text-amber-800 font-medium mb-1">Security Notice:</p>
+                              <p className="text-amber-700">
+                                Branch passwords are only displayed once during creation for security reasons. 
+                                If the password is lost, you'll need to create a new branch manager account.
+                              </p>
+                            </div>
                           </div>
                         </div>
                         <div className="flex justify-end pt-4">
