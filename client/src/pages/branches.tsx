@@ -173,6 +173,7 @@ export default function Branches() {
   const resetCredentialsMutation = useMutation({
     mutationFn: (branchId: string) => apiRequest("POST", `/api/branches/${branchId}/reset-credentials`),
     onSuccess: (data: { credentials: { username: string, password: string } }) => {
+      console.log("Reset credentials response:", data);
       setResetCredentials(data.credentials);
       queryClient.invalidateQueries({ queryKey: ["/api/branches"] });
       toast({
@@ -181,6 +182,7 @@ export default function Branches() {
       });
     },
     onError: (error: any) => {
+      console.error("Reset credentials error:", error);
       toast({
         title: "Error", 
         description: error.message || "Failed to reset credentials",
@@ -190,6 +192,7 @@ export default function Branches() {
   });
 
   const handleResetCredentials = (branchId: string) => {
+    console.log("Resetting credentials for branch:", branchId);
     resetCredentialsMutation.mutate(branchId);
   };
 
