@@ -568,18 +568,21 @@ export default function Branches() {
                             <div>
                               <label className="text-xs font-medium text-blue-700 uppercase tracking-wide">Username</label>
                               <div className="mt-1 flex items-center justify-between bg-white border border-blue-200 rounded px-3 py-2">
-                                <span className="font-mono text-sm text-gray-800">{branch.managerUsername || 'Not available'}</span>
+                                <span className="font-mono text-sm text-gray-800 select-all">{branch.managerUsername || 'Not available'}</span>
                                 {branch.managerUsername && (
                                   <Button
                                     size="sm"
                                     variant="ghost"
                                     onClick={() => {
                                       navigator.clipboard.writeText(branch.managerUsername);
-                                      toast({ title: "Username copied to clipboard" });
+                                      toast({ title: "Username copied to clipboard!" });
                                     }}
-                                    className="h-6 w-6 p-0"
+                                    className="h-8 w-8 p-0 hover:bg-blue-100"
+                                    title="Copy username"
                                   >
-                                    📋
+                                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                    </svg>
                                   </Button>
                                 )}
                               </div>
