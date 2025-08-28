@@ -172,13 +172,16 @@ export default function Branches() {
   // Reset credentials mutation
   const resetCredentialsMutation = useMutation({
     mutationFn: (branchId: string) => apiRequest("POST", `/api/branches/${branchId}/reset-credentials`),
-    onSuccess: (data: { credentials: { username: string, password: string } }) => {
-      console.log("Reset credentials response:", data);
-      setResetCredentials(data.credentials);
+    onSuccess: (data: any) => {
+      console.log("Full reset credentials response:", data);
+      // Handle both possible response formats
+      const credentials = data.credentials || data;
+      console.log("Extracted credentials:", credentials);
+      setResetCredentials(credentials);
       queryClient.invalidateQueries({ queryKey: ["/api/branches"] });
       toast({
-        title: "Success",
-        description: "New credentials generated successfully!",
+        title: "✅ New Credentials Generated!",
+        description: `Username: ${credentials.username}`,
       });
     },
     onError: (error: any) => {
@@ -195,6 +198,19 @@ export default function Branches() {
     console.log("Resetting credentials for branch:", branchId);
     resetCredentialsMutation.mutate(branchId);
   };
+
+  // Effect to show alert when credentials are set
+  React.useEffect(() => {
+    if (resetCredentials) {
+      console.log("Credentials available, should show dialog:", resetCredentials);
+      // Also show a browser alert as backup
+      setTimeout(() => {
+        if (resetCredentials) {
+          alert(`New Credentials Generated!\n\nUsername: ${resetCredentials.username}\nPassword: ${resetCredentials.password}\n\nPlease copy these credentials now!`);
+        }
+      }, 500);
+    }
+  }, [resetCredentials]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
