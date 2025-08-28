@@ -411,6 +411,60 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Reset branch credentials endpoint
+  app.post("/api/branches/:id/reset-credentials", authenticateToken, async (req, res) => {
+    try {
+      const branchId = req.params.id;
+      const userId = req.user!.userId;
+      const userRole = req.user!.role;
+      
+      const existingBranch = await storage.getBranchById(branchId);
+      if (!existingBranch) {
+        return res.status(404).json({ message: "Branch not found" });
+      }
+      
+      // Check permissions
+      if (userRole !== 'admin') {
+        const userShops = await storage.getShopsByOwner(userId);
+        const hasAccess = userShops.some(shop => shop.id === existingBranch.shopId);
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+      
+      // Generate new credentials
+      const newCredentials = generateBranchCredentials(existingBranch.name);
+      const hashedPassword = await bcrypt.hash(newCredentials.password, 10);
+      
+      // Update the existing manager user
+      if (existingBranch.managerId) {
+        await storage.updateUser(existingBranch.managerId, {
+          username: newCredentials.username,
+          password: hashedPassword,
+          email: `${newCredentials.username}@branch.local`
+        });
+      }
+      
+      // Update branch with new credentials
+      await storage.updateBranch(branchId, {
+        managerUsername: newCredentials.username,
+        managerPassword: hashedPassword
+      });
+      
+      // Return new credentials
+      res.json({
+        message: "Credentials reset successfully",
+        credentials: {
+          username: newCredentials.username,
+          password: newCredentials.password
+        }
+      });
+    } catch (error) {
+      console.error("Error resetting branch credentials:", error);
+      res.status(500).json({ message: "Failed to reset credentials" });
+    }
+  });
+
   // Get branch analytics
   app.get("/api/branches/:id/analytics", authenticateToken, async (req, res) => {
     try {

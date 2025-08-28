@@ -62,6 +62,8 @@ export default function Branches() {
   });
   
   const [selectedBranch, setSelectedBranch] = useState<Branch | null>(null);
+  const [resetCredentials, setResetCredentials] = useState<{username: string, password: string} | null>(null);
+  const [isResettingCredentials, setIsResettingCredentials] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [newBranchCredentials, setNewBranchCredentials] = useState<{username: string, password: string} | null>(null);
 
@@ -166,6 +168,30 @@ export default function Branches() {
       });
     },
   });
+
+  // Reset credentials mutation
+  const resetCredentialsMutation = useMutation({
+    mutationFn: (branchId: string) => apiRequest("POST", `/api/branches/${branchId}/reset-credentials`),
+    onSuccess: (data: { credentials: { username: string, password: string } }) => {
+      setResetCredentials(data.credentials);
+      queryClient.invalidateQueries({ queryKey: ["/api/branches"] });
+      toast({
+        title: "Success",
+        description: "New credentials generated successfully!",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error", 
+        description: error.message || "Failed to reset credentials",
+        variant: "destructive",
+      });
+    }
+  });
+
+  const handleResetCredentials = (branchId: string) => {
+    resetCredentialsMutation.mutate(branchId);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -287,6 +313,81 @@ export default function Branches() {
             Manage and monitor all your business branch locations and performance
           </p>
         </div>
+
+        {/* Reset Credentials Dialog */}
+        <Dialog open={!!resetCredentials} onOpenChange={() => setResetCredentials(null)}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="text-green-600">🔑 New Credentials Generated!</DialogTitle>
+              <DialogDescription>
+                Save these credentials immediately - they won't be shown again!
+              </DialogDescription>
+            </DialogHeader>
+            
+            {resetCredentials && (
+              <div className="space-y-4">
+                <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-xs font-medium text-green-700 uppercase tracking-wide">New Username</label>
+                      <div className="mt-1 flex items-center justify-between bg-white border border-green-200 rounded px-3 py-2">
+                        <span className="font-mono text-sm text-gray-800 select-all">{resetCredentials.username}</span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            navigator.clipboard.writeText(resetCredentials.username);
+                            toast({ title: "Username copied to clipboard!" });
+                          }}
+                          className="h-8 w-8 p-0 hover:bg-green-100"
+                          title="Copy username"
+                        >
+                          <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                          </svg>
+                        </Button>
+                      </div>
+                    </div>
+                    
+                    <div>
+                      <label className="text-xs font-medium text-green-700 uppercase tracking-wide">New Password</label>
+                      <div className="mt-1 flex items-center justify-between bg-white border border-green-200 rounded px-3 py-2">
+                        <span className="font-mono text-sm text-gray-800 select-all">{resetCredentials.password}</span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            navigator.clipboard.writeText(resetCredentials.password);
+                            toast({ title: "Password copied to clipboard!" });
+                          }}
+                          className="h-8 w-8 p-0 hover:bg-green-100"
+                          title="Copy password"
+                        >
+                          <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                          </svg>
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                  <p className="text-amber-800 text-sm">
+                    ⚠️ <strong>Important:</strong> Save these credentials now! The old credentials are no longer valid and these new ones won't be shown again.
+                  </p>
+                </div>
+                
+                <div className="flex justify-end">
+                  <Button onClick={() => setResetCredentials(null)}>
+                    I've Saved the Credentials
+                  </Button>
+                </div>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
             <Button data-testid="button-create-branch">
@@ -592,8 +693,18 @@ export default function Branches() {
                               <div className="mt-1 bg-red-50 border border-red-200 rounded px-3 py-2">
                                 <span className="text-sm text-red-700">⚠️ Password not retrievable (stored securely)</span>
                               </div>
+                              <div className="mt-2">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => handleResetCredentials(branch.id)}
+                                  className="text-xs"
+                                >
+                                  Reset Credentials
+                                </Button>
+                              </div>
                               <p className="text-xs text-red-600 mt-1">
-                                Passwords are only shown once during branch creation for security.
+                                Reset to generate new login credentials for this branch.
                               </p>
                             </div>
                           </div>
