@@ -209,19 +209,6 @@ export default function ShopDashboard() {
     }
   });
 
-  const { data: branchCount, isLoading: branchCountLoading } = useQuery<number>({
-    queryKey: ['/api/branches/count'],
-    queryFn: async () => {
-      const response = await fetch('/api/branches/count', {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
-        }
-      });
-      if (!response.ok) throw new Error('Failed to fetch branch count');
-      const data = await response.json();
-      return data.count;
-    }
-  });
 
   const creditUtilization = metrics ? (parseFloat(metrics.creditUsed) / parseFloat(metrics.creditLimit)) * 100 : 0;
   const targetProgress = metrics?.targetProgress || 0;
@@ -339,14 +326,14 @@ export default function ShopDashboard() {
 
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Branches</CardTitle>
+                <CardTitle className="text-sm font-medium">Shop</CardTitle>
                 <Building2 className="w-4 h-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold" data-testid="branch-count">
-                  {branchCountLoading ? "..." : branchCount || 0}
+                <div className="text-2xl font-bold" data-testid="shop-count">
+                  1
                 </div>
-                <p className="text-xs text-muted-foreground">Active locations</p>
+                <p className="text-xs text-muted-foreground">Active shop</p>
               </CardContent>
             </Card>
           </div>

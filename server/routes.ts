@@ -1215,7 +1215,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.user!.userId;
       const userRole = req.user!.role;
       
-      if (!['shop_owner'].includes(userRole)) {
+      if (!['shop_owner', 'business_owner'].includes(userRole)) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -1305,7 +1305,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.user!.userId;
       const userRole = req.user!.role;
       
-      if (userRole !== 'shop_owner') {
+      if (!['shop_owner', 'business_owner'].includes(userRole)) {
         return res.status(403).json({ message: "Access denied" });
       }
       
