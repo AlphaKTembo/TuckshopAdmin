@@ -3,9 +3,10 @@ import { useAuth } from "@/hooks/use-auth";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { MetricsCard } from "@/components/metrics/metrics-card";
-import { RevenueChart } from "@/components/charts/revenue-chart";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { 
   Store, 
   DollarSign, 
@@ -17,7 +18,11 @@ import {
   Settings,
   Clock,
   CheckCircle,
-  TriangleAlert
+  TriangleAlert,
+  Banknote,
+  Users,
+  TrendingUp,
+  Calculator
 } from "lucide-react";
 import { useState } from "react";
 
@@ -38,6 +43,19 @@ export default function Dashboard() {
     }
   });
 
+  const { data: loansData, isLoading: loansLoading } = useQuery({
+    queryKey: ['/api/loans'],
+    queryFn: async () => {
+      const response = await fetch('/api/loans', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+        }
+      });
+      if (!response.ok) throw new Error('Failed to fetch loans');
+      return response.json();
+    }
+  });
+
   if (!user) {
     return <div>Loading...</div>;
   }
@@ -48,11 +66,11 @@ export default function Dashboard() {
       
       <main className="flex-1 overflow-hidden lg:ml-0">
         <Header
-          title="Dashboard Overview"
-          description="Monitor system performance and financial metrics"
+          title="Loan Management Dashboard"
+          description="Monitor loan applications, approvals, and repayments"
           actionButton={{
-            label: "New Shop",
-            onClick: () => setShowOnboardDialog(true)
+            label: "Process Loans",
+            onClick: () => window.location.href = '/loans'
           }}
         />
         
@@ -75,9 +93,9 @@ export default function Dashboard() {
             ) : (
               <>
                 <MetricsCard
-                  title="Active Shops"
-                  value={metrics?.activeShops || 0}
-                  description="Total Active Shops"
+                  title="Total Shops"
+                  value={metrics?.totalShops || 0}
+                  description="Registered on Platform"
                   icon={Store}
                   trend={{
                     value: "12.5%",
@@ -85,20 +103,20 @@ export default function Dashboard() {
                   }}
                 />
                 <MetricsCard
-                  title="Total Loans"
-                  value={`$${metrics?.totalLoans || '0'}`}
-                  description="Total Loans Disbursed"
-                  icon={DollarSign}
+                  title="Pending Loans"
+                  value={loansData?.loans?.filter((l: any) => l.status === 'pending')?.length || 0}
+                  description="Awaiting Approval"
+                  icon={Clock}
                   trend={{
                     value: "8.3%",
-                    isPositive: true
+                    isPositive: false
                   }}
                 />
                 <MetricsCard
-                  title="Monthly Transactions"
-                  value={metrics?.monthlyTransactions || 0}
-                  description="This Month's Transactions"
-                  icon={CreditCard}
+                  title="Active Loans"
+                  value={loansData?.loans?.filter((l: any) => ['approved', 'disbursed', 'repaying'].includes(l.status))?.length || 0}
+                  description="Currently Outstanding"
+                  icon={Banknote}
                   trend={{
                     value: "15.7%",
                     isPositive: true
@@ -106,8 +124,8 @@ export default function Dashboard() {
                 />
                 <MetricsCard
                   title="Default Rate"
-                  value={`${metrics?.defaultRate || '0'}%`}
-                  description="Current Default Rate"
+                  value={`${((loansData?.loans?.filter((l: any) => l.status === 'defaulted')?.length || 0) / (loansData?.loans?.length || 1) * 100).toFixed(1)}%`}
+                  description="Loan Default Rate"
                   icon={AlertTriangle}
                   trend={{
                     value: "2.1%",
@@ -119,8 +137,47 @@ export default function Dashboard() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-            {/* Revenue Chart */}
-            <RevenueChart />
+            {/* Loan Status Overview */}
+            <Card className="col-span-2">
+              <CardHeader>
+                <CardTitle>Loan Status Overview</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="text-center p-4 bg-yellow-50 rounded-lg">
+                    <div className="text-2xl font-bold text-yellow-600">
+                      {loansData?.loans?.filter((l: any) => l.status === 'pending')?.length || 0}
+                    </div>
+                    <div className="text-sm text-yellow-700">Pending</div>
+                  </div>
+                  <div className="text-center p-4 bg-blue-50 rounded-lg">
+                    <div className="text-2xl font-bold text-blue-600">
+                      {loansData?.loans?.filter((l: any) => l.status === 'approved')?.length || 0}
+                    </div>
+                    <div className="text-sm text-blue-700">Approved</div>
+                  </div>
+                  <div className="text-center p-4 bg-green-50 rounded-lg">
+                    <div className="text-2xl font-bold text-green-600">
+                      {loansData?.loans?.filter((l: any) => l.status === 'disbursed')?.length || 0}
+                    </div>
+                    <div className="text-sm text-green-700">Disbursed</div>
+                  </div>
+                  <div className="text-center p-4 bg-red-50 rounded-lg">
+                    <div className="text-2xl font-bold text-red-600">
+                      {loansData?.loans?.filter((l: any) => l.status === 'defaulted')?.length || 0}
+                    </div>
+                    <div className="text-sm text-red-700">Defaulted</div>
+                  </div>
+                </div>
+                <div className="mt-6">
+                  <h4 className="font-medium mb-3">Total Loan Portfolio</h4>
+                  <div className="text-3xl font-bold text-primary">
+                    ${loansData?.loans?.reduce((sum: number, loan: any) => sum + Number(loan.amount || 0), 0)?.toLocaleString() || '0'}
+                  </div>
+                  <div className="text-sm text-muted-foreground">Total disbursed amount</div>
+                </div>
+              </CardContent>
+            </Card>
 
             {/* Quick Actions */}
             <div className="bg-card rounded-lg border border-border p-6">
@@ -128,60 +185,63 @@ export default function Dashboard() {
               <div className="space-y-4">
                 <Button 
                   className="w-full" 
-                  data-testid="button-onboard-shop"
-                  onClick={() => setShowOnboardDialog(true)}
+                  data-testid="button-review-loans"
+                  onClick={() => window.location.href = '/loans'}
                 >
-                  <Plus className="w-4 h-4 mr-2" />
-                  Onboard New Shop
+                  <Clock className="w-4 h-4 mr-2" />
+                  Review Loan Applications
                 </Button>
                 <Button 
                   variant="outline" 
                   className="w-full bg-secondary text-secondary-foreground hover:bg-secondary/90"
                   data-testid="button-approve-loans"
+                  onClick={() => window.location.href = '/loans?status=pending'}
                 >
                   <Check className="w-4 h-4 mr-2" />
                   Approve Pending Loans
                 </Button>
                 <Button 
                   variant="outline" 
-                  className="w-full bg-accent text-accent-foreground hover:bg-accent/90"
-                  data-testid="button-export-reports"
+                  className="w-full bg-green-50 text-green-700 hover:bg-green-100"
+                  data-testid="button-disburse-loans"
+                  onClick={() => window.location.href = '/loans?status=approved'}
                 >
-                  <Download className="w-4 h-4 mr-2" />
-                  Export Reports
+                  <DollarSign className="w-4 h-4 mr-2" />
+                  Disburse Approved Loans
                 </Button>
                 <Button 
                   variant="outline" 
                   className="w-full"
-                  data-testid="button-system-settings"
+                  data-testid="button-manage-shops"
+                  onClick={() => window.location.href = '/shops'}
                 >
-                  <Settings className="w-4 h-4 mr-2" />
-                  System Settings
+                  <Store className="w-4 h-4 mr-2" />
+                  Manage Shops
                 </Button>
               </div>
 
               <div className="mt-6 pt-6 border-t border-border">
-                <h4 className="text-sm font-medium text-foreground mb-4">System Status</h4>
+                <h4 className="text-sm font-medium text-foreground mb-4">Loan Engine Status</h4>
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">API Health</span>
+                    <span className="text-sm text-muted-foreground">Risk Assessment</span>
                     <span className="flex items-center text-sm text-secondary">
                       <div className="w-2 h-2 bg-secondary rounded-full mr-2"></div>
-                      Online
+                      Active
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Mobile Money</span>
+                    <span className="text-sm text-muted-foreground">Auto-Repayment</span>
                     <span className="flex items-center text-sm text-secondary">
                       <div className="w-2 h-2 bg-secondary rounded-full mr-2"></div>
-                      Connected
+                      Processing
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Loan Engine</span>
+                    <span className="text-sm text-muted-foreground">Collection Engine</span>
                     <span className="flex items-center text-sm text-accent">
                       <div className="w-2 h-2 bg-accent rounded-full mr-2"></div>
-                      Processing
+                      Running
                     </span>
                   </div>
                 </div>
@@ -190,69 +250,46 @@ export default function Dashboard() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Recent Shops */}
-            <div className="bg-card rounded-lg border border-border p-6">
-              <div className="flex items-center justify-between mb-6">
-                <h3 className="text-lg font-semibold text-foreground">Recent Shop Registrations</h3>
-                <a href="#" className="text-sm text-primary hover:text-primary/80">View All</a>
-              </div>
-              
-              <div className="space-y-4">
-                <div className="flex items-center justify-between p-3 border border-border rounded-md">
-                  <div className="flex items-center space-x-3">
-                    <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
-                      <Store className="w-5 h-5 text-primary" />
-                    </div>
-                    <div>
-                      <p className="font-medium text-foreground">Mama Ngozi's Shop</p>
-                      <p className="text-sm text-muted-foreground">Lagos, Nigeria</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-medium text-foreground">Today</p>
-                    <span className="text-xs bg-accent/10 text-accent px-2 py-1 rounded-full">
-                      Pending KYC
-                    </span>
-                  </div>
+            {/* Recent Loan Applications */}
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle>Recent Loan Applications</CardTitle>
+                  <Button variant="ghost" size="sm" onClick={() => window.location.href = '/loans'}>
+                    View All
+                  </Button>
                 </div>
-
-                <div className="flex items-center justify-between p-3 border border-border rounded-md">
-                  <div className="flex items-center space-x-3">
-                    <div className="w-10 h-10 bg-secondary/10 rounded-full flex items-center justify-center">
-                      <Store className="w-5 h-5 text-secondary" />
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-4">
+                  {loansData?.loans?.slice(0, 3)?.map((loan: any) => (
+                    <div key={loan.id} className="flex items-center justify-between p-3 border border-border rounded-md">
+                      <div className="flex items-center space-x-3">
+                        <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
+                          <Banknote className="w-5 h-5 text-primary" />
+                        </div>
+                        <div>
+                          <p className="font-medium text-foreground">${Number(loan.amount).toLocaleString()}</p>
+                          <p className="text-sm text-muted-foreground">Shop ID: {loan.shopId.slice(0, 8)}...</p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm font-medium text-foreground">
+                          {new Date(loan.applicationDate).toLocaleDateString()}
+                        </p>
+                        <Badge variant={loan.status === 'pending' ? 'destructive' : loan.status === 'approved' ? 'default' : 'secondary'}>
+                          {loan.status}
+                        </Badge>
+                      </div>
                     </div>
-                    <div>
-                      <p className="font-medium text-foreground">Quick Mart 24/7</p>
-                      <p className="text-sm text-muted-foreground">Accra, Ghana</p>
+                  )) || (
+                    <div className="text-center text-muted-foreground py-8">
+                      No recent loan applications
                     </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-medium text-foreground">Yesterday</p>
-                    <span className="text-xs bg-secondary/10 text-secondary px-2 py-1 rounded-full">
-                      Active
-                    </span>
-                  </div>
+                  )}
                 </div>
-
-                <div className="flex items-center justify-between p-3 border border-border rounded-md">
-                  <div className="flex items-center space-x-3">
-                    <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
-                      <Store className="w-5 h-5 text-primary" />
-                    </div>
-                    <div>
-                      <p className="font-medium text-foreground">Sunrise General Store</p>
-                      <p className="text-sm text-muted-foreground">Nairobi, Kenya</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-medium text-foreground">2 days ago</p>
-                    <span className="text-xs bg-secondary/10 text-secondary px-2 py-1 rounded-full">
-                      Active
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
+              </CardContent>
+            </Card>
 
             {/* Loan Management */}
             <div className="bg-card rounded-lg border border-border p-6">
