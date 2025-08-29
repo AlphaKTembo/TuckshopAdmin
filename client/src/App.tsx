@@ -10,6 +10,7 @@ import Shops from "@/pages/shops";
 import Branches from "@/pages/branches";
 import BranchDashboard from "@/pages/branch-dashboard";
 import Loans from "@/pages/loans";
+import ShopLoans from "@/pages/shop-loans";
 import Transactions from "@/pages/transactions";
 import AirtimeData from "@/pages/airtime-data";
 import Expenses from "@/pages/expenses";
@@ -58,6 +59,16 @@ function DashboardRoute() {
   }
 }
 
+function LoansRoute() {
+  const { user } = useAuth();
+  
+  if (user?.role === 'admin') {
+    return <Loans />;
+  } else {
+    return <ShopLoans />;
+  }
+}
+
 function Router() {
   return (
     <Switch>
@@ -66,7 +77,7 @@ function Router() {
       <Route path="/shops" component={() => <ProtectedRoute component={Shops} adminOnly={true} />} />
       <Route path="/branches" component={() => <ProtectedRoute component={Branches} />} />
       <Route path="/branch-dashboard" component={() => <ProtectedRoute component={BranchDashboard} />} />
-      <Route path="/loans" component={() => <ProtectedRoute component={Loans} />} />
+      <Route path="/loans" component={() => <ProtectedRoute component={LoansRoute} />} />
       <Route path="/transactions" component={() => <ProtectedRoute component={Transactions} />} />
       <Route path="/airtime-data" component={() => <ProtectedRoute component={AirtimeData} />} />
       <Route path="/expenses" component={() => <ProtectedRoute component={Expenses} />} />
