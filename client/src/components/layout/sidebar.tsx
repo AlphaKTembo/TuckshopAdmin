@@ -139,9 +139,9 @@ export function Sidebar() {
             const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
             return (
               <Link key={item.name} href={item.href}>
-                <a
+                <div
                   className={cn(
-                    "sidebar-item flex items-center space-x-3 px-3 py-2 rounded-md transition-colors",
+                    "sidebar-item flex items-center space-x-3 px-3 py-2 rounded-md transition-colors cursor-pointer",
                     isActive
                       ? "active-sidebar-item"
                       : "text-muted-foreground hover:text-foreground"
@@ -151,7 +151,7 @@ export function Sidebar() {
                 >
                   <item.icon className="w-5 h-5" />
                   <span className="font-medium">{item.name}</span>
-                </a>
+                </div>
               </Link>
             );
           })}

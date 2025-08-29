@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { 
   insertUserSchema, insertShopSchema, insertTransactionSchema, 
-  insertProductSchema, insertLoanSchema, insertExpenseSchema, loginSchema 
+  insertProductSchema, insertLoanSchema, insertExpenseSchema, loginSchema, insertBranchSchema
 } from "@shared/schema";
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
@@ -27,7 +27,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/auth/login", async (req, res) => {
     try {
       const { username, password } = loginSchema.parse(req.body);
-      
+
       const user = await storage.getUserByUsername(username);
       if (!user || !await bcrypt.compare(password, user.password)) {
         return res.status(401).json({ message: "Invalid credentials" });
@@ -58,7 +58,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/auth/register", async (req, res) => {
     try {
       const userData = insertUserSchema.parse(req.body);
-      
+
       // Check if user already exists
       const existingUser = await storage.getUserByUsername(userData.username);
       if (existingUser) {
@@ -72,7 +72,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Hash password
       const hashedPassword = await bcrypt.hash(userData.password, 10);
-      
+
       const user = await storage.createUser({
         ...userData,
         password: hashedPassword
@@ -127,16 +127,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/auth/register-shop-owner", async (req, res) => {
     try {
       const { user: userData, shop: shopData } = req.body;
-      
+
       // Validate user data
       const validatedUserData = insertUserSchema.parse({
         ...userData,
         role: 'business_owner' // Business owner registration
       });
-      
+
       // Validate shop data
       const validatedShopData = insertShopSchema.parse(shopData);
-      
+
       // Check if user already exists
       const existingUser = await storage.getUserByUsername(validatedUserData.username);
       if (existingUser) {
@@ -150,7 +150,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Hash password
       const hashedPassword = await bcrypt.hash(validatedUserData.password, 10);
-      
+
       // Create user
       const user = await storage.createUser({
         ...validatedUserData,
@@ -203,12 +203,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       const branchData = insertBranchSchema.parse(req.body);
-      
+
       // For business owners, automatically use their shop
       let shopId = branchData.shopId;
-      if (userRole === 'business_owner' || userRole === 'shop_owner') {
+      if (userRole === 'business_owner') {
         const userShops = await storage.getShopsByOwner(userId);
         if (userShops.length === 0) {
           return res.status(400).json({ message: "No shop found for this business owner" });
@@ -222,16 +222,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(403).json({ message: "Access denied" });
         }
       }
-      
+
       // Ensure shopId is set for validation
       if (!shopId) {
         return res.status(400).json({ message: "Shop ID is required" });
       }
-      
+
       // Generate branch login credentials
       const credentials = generateBranchCredentials(branchData.name);
       const hashedPassword = await bcrypt.hash(credentials.password, 10);
-      
+
       // Create branch manager user account
       const managerUser = await storage.createUser({
         username: credentials.username,
@@ -242,7 +242,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         lastName: 'Manager',
         phone: branchData.phone || null,
       });
-      
+
       // Create branch with manager reference and credentials
       const branchWithCredentials = {
         ...branchData,
@@ -251,9 +251,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         managerUsername: credentials.username,
         managerPassword: hashedPassword,
       };
-      
+
       const branch = await storage.createBranch(branchWithCredentials);
-      
+
       // Return branch with login credentials (only shown once)
       res.status(201).json({
         ...branch,
@@ -275,14 +275,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const branchId = req.params.id;
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       const updateData = insertBranchSchema.partial().parse(req.body);
-      
+
       const existingBranch = await storage.getBranchById(branchId);
       if (!existingBranch) {
         return res.status(404).json({ message: "Branch not found" });
       }
-      
+
       // Check permissions
       if (userRole !== 'admin') {
         const userShops = await storage.getShopsByOwner(userId);
@@ -291,7 +291,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(403).json({ message: "Access denied" });
         }
       }
-      
+
       const branch = await storage.updateBranch(branchId, updateData);
       res.json(branch);
     } catch (error) {
@@ -306,12 +306,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const branchId = req.params.id;
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       const existingBranch = await storage.getBranchById(branchId);
       if (!existingBranch) {
         return res.status(404).json({ message: "Branch not found" });
       }
-      
+
       // Check permissions
       if (userRole !== 'admin') {
         const userShops = await storage.getShopsByOwner(userId);
@@ -320,7 +320,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(403).json({ message: "Access denied" });
         }
       }
-      
+
       await storage.deleteBranch(branchId);
       res.status(204).send();
     } catch (error) {
@@ -335,12 +335,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const branchId = req.params.id;
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       const existingBranch = await storage.getBranchById(branchId);
       if (!existingBranch) {
         return res.status(404).json({ message: "Branch not found" });
       }
-      
+
       // Check permissions
       if (userRole !== 'admin') {
         const userShops = await storage.getShopsByOwner(userId);
@@ -349,11 +349,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(403).json({ message: "Access denied" });
         }
       }
-      
+
       // Generate new credentials
       const newCredentials = generateBranchCredentials(existingBranch.name);
       const hashedPassword = await bcrypt.hash(newCredentials.password, 10);
-      
+
       // Update the existing manager user
       if (existingBranch.managerId) {
         await storage.updateUser(existingBranch.managerId, {
@@ -362,13 +362,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           email: `${newCredentials.username}@branch.local`
         });
       }
-      
+
       // Update branch with new credentials
       await storage.updateBranch(branchId, {
         managerUsername: newCredentials.username,
         managerPassword: hashedPassword
       });
-      
+
       // Return new credentials
       res.json({
         message: "Credentials reset successfully",
@@ -389,12 +389,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const branchId = req.params.id;
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       const branch = await storage.getBranchById(branchId);
       if (!branch) {
         return res.status(404).json({ message: "Branch not found" });
       }
-      
+
       // Check permissions
       if (userRole !== 'admin') {
         const userShops = await storage.getShopsByOwner(userId);
@@ -403,7 +403,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(403).json({ message: "Access denied" });
         }
       }
-      
+
       const analytics = await storage.getBranchAnalytics(branchId);
       res.json(analytics);
     } catch (error) {
@@ -412,27 +412,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // BRANCH STAFF MANAGEMENT
-  
+  // BRANCHSTAFF MANAGEMENT
+
   // Create branch staff (branch managers and cashiers)
   app.post("/api/branches/:id/staff", authenticateToken, async (req, res) => {
     try {
       const branchId = req.params.id;
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       const { user: userData, role: staffRole } = req.body;
-      
+
       // Validate staff role
       if (!['branch_manager', 'cashier'].includes(staffRole)) {
         return res.status(400).json({ message: "Invalid staff role" });
       }
-      
+
       const branch = await storage.getBranchById(branchId);
       if (!branch) {
         return res.status(404).json({ message: "Branch not found" });
       }
-      
+
       // Check permissions (shop owners and admins can create staff)
       if (userRole !== 'admin') {
         const userShops = await storage.getShopsByOwner(userId);
@@ -441,38 +441,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(403).json({ message: "Access denied" });
         }
       }
-      
+
       // Validate user data
       const validatedUserData = insertUserSchema.parse({
         ...userData,
         role: staffRole
       });
-      
+
       // Check if user already exists
       const existingUser = await storage.getUserByUsername(validatedUserData.username);
       if (existingUser) {
         return res.status(409).json({ message: "Username already exists" });
       }
-      
+
       const existingEmail = await storage.getUserByEmail(validatedUserData.email);
       if (existingEmail) {
         return res.status(409).json({ message: "Email already exists" });
       }
-      
+
       // Hash password
       const hashedPassword = await bcrypt.hash(validatedUserData.password, 10);
-      
+
       // Create staff user
       const staff = await storage.createUser({
         ...validatedUserData,
         password: hashedPassword
       });
-      
+
       // If branch manager, update branch managerId
       if (staffRole === 'branch_manager') {
         await storage.updateBranch(branchId, { managerId: staff.id });
       }
-      
+
       res.status(201).json({
         user: {
           id: staff.id,
@@ -524,7 +524,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const page = parseInt(req.query.page as string) || 1;
       const limit = parseInt(req.query.limit as string) || 20;
-      
+
       if (req.user?.role === 'admin') {
         const result = await storage.getAllShops(page, limit);
         res.json(result);
@@ -558,7 +558,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/shops", authenticateToken, async (req, res) => {
     try {
       const shopData = insertShopSchema.parse(req.body);
-      
+
       // Set owner to current user if not admin
       if (req.user?.role !== 'admin') {
         shopData.ownerId = req.user!.userId;
@@ -601,11 +601,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const shopId = req.query.shopId as string;
 
       let result;
-      
+
       if (shopId) {
         // Check authorization for specific shop transactions
         let hasAccess = false;
-        
+
         if (userRole === 'admin') {
           hasAccess = true;
         } else if (userRole === 'business_owner') {
@@ -615,11 +615,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const branches = await storage.getBranchesByManager(userId);
           hasAccess = branches.some(branch => branch.shopId === shopId);
         }
-        
+
         if (!hasAccess) {
           return res.status(403).json({ message: "Access denied" });
         }
-        
+
         result = await storage.getShopTransactions(shopId, page, limit);
       } else {
         // No specific shopId provided - return user's accessible transactions
@@ -654,7 +654,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/transactions", authenticateToken, async (req, res) => {
     try {
       const transactionData = insertTransactionSchema.parse(req.body);
-      
+
       // Verify shop ownership
       const shop = await storage.getShop(transactionData.shopId);
       if (!shop) {
@@ -703,20 +703,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Loans management
-  app.get("/api/loans", authenticateToken, requireAdmin, async (req, res) => {
+  app.get("/api/loans", authenticateToken, async (req, res) => {
     try {
-      const page = parseInt(req.query.page as string) || 1;
-      const limit = parseInt(req.query.limit as string) || 20;
-      const status = req.query.status as string;
-      const shopId = req.query.shopId as string;
-
-      if (shopId) {
-        const loans = await storage.getShopLoans(shopId);
-        res.json({ loans, total: loans.length });
-      } else {
-        const result = await storage.getAllLoans(status, page, limit);
-        res.json(result);
+      if (!['admin', 'shop_owner', 'business_owner'].includes(req.user?.role || '')) {
+        return res.status(403).json({ message: "Access denied" });
       }
+      
+      const page = parseInt(req.query.page as string) || 1;
+      const limit = parseInt(req.query.limit as string) || 10;
+      const status = req.query.status as string;
+      const searchTerm = req.query.search as string;
+
+      let loans;
+      if (req.user?.role === 'admin') {
+        // Admins see all loans
+        loans = await storage.getLoans({
+          page,
+          limit,
+          status,
+          searchTerm
+        });
+      } else {
+        // Shop owners see only their loans
+        const shops = await storage.getShopsByOwner(req.user.userId);
+        if (shops.length === 0) {
+          return res.json({ loans: [], total: 0, page, totalPages: 0 });
+        }
+        const shopId = shops[0].id;
+        loans = await storage.getLoans({
+          page,
+          limit,
+          status,
+          searchTerm,
+          shopId
+        });
+      }
+
+      res.json(loans);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch loans" });
     }
@@ -725,7 +748,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/loans", authenticateToken, requireAdmin, async (req, res) => {
     try {
       const loanData = insertLoanSchema.parse(req.body);
-      
+
       // Verify shop exists
       const shop = await storage.getShop(loanData.shopId);
       if (!shop) {
@@ -912,7 +935,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (shops.length === 0) {
         return res.status(404).json({ message: "No shop found" });
       }
-      
+
       const shop = shops[0];
       const products = await storage.getShopProducts(shop.id);
       res.json(products);
@@ -933,7 +956,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (shops.length === 0) {
         return res.status(404).json({ message: "No shop found" });
       }
-      
+
       const shop = shops[0];
       const productData = insertProductSchema.parse(req.body);
       productData.shopId = shop.id;
@@ -957,9 +980,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (shops.length === 0) {
         return res.status(404).json({ message: "No shop found" });
       }
-      
+
       const shop = shops[0];
-      
+
       // Verify product belongs to shop
       const product = await storage.getProduct(req.params.id);
       if (!product || product.shopId !== shop.id) {
@@ -986,9 +1009,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (shops.length === 0) {
         return res.status(404).json({ message: "No shop found" });
       }
-      
+
       const shop = shops[0];
-      
+
       // Verify product belongs to shop
       const product = await storage.getProduct(req.params.id);
       if (!product || product.shopId !== shop.id) {
@@ -1008,13 +1031,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       if (!['business_owner', 'branch_manager', 'cashier'].includes(userRole)) {
         return res.status(403).json({ message: "Access denied" });
       }
 
       let shopId;
-      
+
       if (userRole === 'branch_manager' || userRole === 'cashier') {
         // For branch staff, find their branch and get the shop
         const branches = await storage.getBranchesByManager(userId);
@@ -1030,7 +1053,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
         shopId = shops[0].id;
       }
-      
+
       const expenses = await storage.getShopExpenses(shopId);
       res.json({ expenses });
     } catch (error) {
@@ -1043,13 +1066,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       if (!['business_owner', 'branch_manager', 'cashier'].includes(userRole)) {
         return res.status(403).json({ message: "Access denied" });
       }
 
       let shopId;
-      
+
       if (userRole === 'branch_manager' || userRole === 'cashier') {
         // For branch staff, find their branch and get the shop
         const branches = await storage.getBranchesByManager(userId);
@@ -1065,7 +1088,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
         shopId = shops[0].id;
       }
-      
+
       const expenseData = insertExpenseSchema.parse(req.body);
       expenseData.shopId = shopId;
 
@@ -1081,13 +1104,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       if (!['business_owner', 'branch_manager', 'cashier'].includes(userRole)) {
         return res.status(403).json({ message: "Access denied" });
       }
 
       let shopId;
-      
+
       if (userRole === 'branch_manager' || userRole === 'cashier') {
         // For branch staff, find their branch and get the shop
         const branches = await storage.getBranchesByManager(userId);
@@ -1103,7 +1126,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
         shopId = shops[0].id;
       }
-      
+
       // Verify expense belongs to shop
       const expense = await storage.getExpense(req.params.id);
       if (!expense || expense.shopId !== shopId) {
@@ -1123,7 +1146,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       if (!['branch_manager', 'cashier'].includes(userRole)) {
         return res.status(403).json({ message: "Access denied - branch staff only" });
       }
@@ -1162,14 +1185,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (shops.length === 0) {
         return res.status(404).json({ message: "No shop found" });
       }
-      
+
       const shop = shops[0];
       const period = req.query.period as string || 'month';
-      
+
       // Calculate date range based on period
       const endDate = new Date();
       const startDate = new Date();
-      
+
       switch (period) {
         case 'week':
           startDate.setDate(endDate.getDate() - 7);
@@ -1187,13 +1210,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get transactions and expenses for the period
       const transactions = await storage.getShopTransactions(shop.id, 1, 10000);
       const expenses = await storage.getShopExpenses(shop.id);
-      
+
       // Filter by date range
       const periodTransactions = transactions.transactions.filter(t => {
         const transactionDate = new Date(t.createdAt);
         return transactionDate >= startDate && transactionDate <= endDate && t.status === 'completed';
       });
-      
+
       const periodExpenses = expenses.filter(e => {
         const expenseDate = new Date(e.createdAt);
         return expenseDate >= startDate && expenseDate <= endDate;
@@ -1207,7 +1230,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Calculate expenses by category
       const expensesByCategory: Record<string, number> = {};
       let totalExpenses = 0;
-      
+
       periodExpenses.forEach(expense => {
         const amount = Number(expense.amount);
         totalExpenses += amount;
@@ -1243,7 +1266,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       if (!['shop_owner', 'business_owner'].includes(userRole)) {
         return res.status(403).json({ message: "Access denied" });
       }
@@ -1255,14 +1278,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const shopId = shops[0].id;
       const shop = shops[0];
-      
+
       const transactions = await storage.getShopTransactions(shopId, 1, 1000);
-      
+
       // Calculate metrics
       const totalSales = transactions.transactions
         .filter(t => t.type === 'sale' && t.status === 'completed')
         .reduce((sum, t) => sum + Number(t.amount), 0);
-      
+
       const todaySales = transactions.transactions
         .filter(t => {
           const today = new Date();
@@ -1291,7 +1314,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .forEach(t => {
           customerTransactionCounts[t.customerId!] = (customerTransactionCounts[t.customerId!] || 0) + 1;
         });
-      
+
       const repeatCustomers = Object.values(customerTransactionCounts).filter(count => (count as number) > 1).length;
       const repeatCustomerRate = uniqueCustomers > 0 ? Math.round((repeatCustomers / uniqueCustomers) * 100) : 0;
 
@@ -1301,7 +1324,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const hour = new Date(t.createdAt).getHours();
         hourCounts[hour] = (hourCounts[hour] || 0) + 1;
       });
-      
+
       const peakHour = Object.entries(hourCounts).reduce((a, b) => 
         hourCounts[a[0]] > hourCounts[b[0]] ? a : b, [0, 0]
       )[0];
@@ -1333,11 +1356,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       if (!['shop_owner', 'business_owner'].includes(userRole)) {
         return res.status(403).json({ message: "Access denied" });
       }
-      
+
       // For shop owners, get their own shop
       const shops = await storage.getShopsByOwner(userId);
       if (shops.length === 0) {
@@ -1360,9 +1383,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userRole = req.user!.role;
       const page = parseInt(req.query.page as string) || 1;
       const limit = parseInt(req.query.limit as string) || 50;
-      
+
       let shopId;
-      
+
       if (userRole === 'branch_manager' || userRole === 'cashier') {
         // For branch staff, find their branch and get the shop
         const branches = await storage.getBranchesByManager(userId);
@@ -1395,9 +1418,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.user!.userId;
       const userRole = req.user!.role;
       const productData = insertProductSchema.parse(req.body);
-      
+
       let shopId;
-      
+
       if (userRole === 'branch_manager' || userRole === 'cashier') {
         // For branch staff, find their branch and get the shop
         const branches = await storage.getBranchesByManager(userId);
@@ -1433,15 +1456,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userRole = req.user!.role;
       const productId = req.params.id;
       const updateData = insertProductSchema.partial().parse(req.body);
-      
+
       // Check if product exists and user has access
       const existingProduct = await storage.getProduct(productId);
       if (!existingProduct) {
         return res.status(404).json({ message: "Product not found" });
       }
-      
+
       let hasAccess = false;
-      
+
       if (userRole === 'branch_manager' || userRole === 'cashier') {
         // For branch staff, check if product belongs to their shop
         const branches = await storage.getBranchesByManager(userId);
@@ -1451,7 +1474,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const shops = await storage.getShopsByOwner(userId);
         hasAccess = shops.some(shop => shop.id === existingProduct.shopId);
       }
-      
+
       if (!hasAccess) {
         return res.status(403).json({ message: "Access denied" });
       }
@@ -1470,15 +1493,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.user!.userId;
       const userRole = req.user!.role;
       const productId = req.params.id;
-      
+
       // Check if product exists and user has access
       const existingProduct = await storage.getProduct(productId);
       if (!existingProduct) {
         return res.status(404).json({ message: "Product not found" });
       }
-      
+
       let hasAccess = false;
-      
+
       if (userRole === 'branch_manager' || userRole === 'cashier') {
         // For branch staff, check if product belongs to their shop
         const branches = await storage.getBranchesByManager(userId);
@@ -1488,7 +1511,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const shops = await storage.getShopsByOwner(userId);
         hasAccess = shops.some(shop => shop.id === existingProduct.shopId);
       }
-      
+
       if (!hasAccess) {
         return res.status(403).json({ message: "Access denied" });
       }
@@ -1515,7 +1538,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const shop = shops[0];
       const transactions = await storage.getShopTransactions(shop.id, 1, 1000);
-      
+
       // Group sales by date
       const salesByDate = {};
       const startDate = new Date();
@@ -1552,7 +1575,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const shop = shops[0];
       const transactions = await storage.getShopTransactions(shop.id, 1, limit);
-      
+
       res.json(transactions.transactions);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch recent transactions" });
@@ -1789,7 +1812,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const shop = shops[0];
       const loans = await storage.getShopLoans(shop.id);
-      
+
       res.json({ loans, total: loans.length });
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch shop loans" });
@@ -1800,7 +1823,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/webhooks/mobile-money", async (req, res) => {
     try {
       const { reference, status, operator } = req.body;
-      
+
       if (!reference) {
         return res.status(400).json({ message: "Reference is required" });
       }
@@ -1808,7 +1831,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Find transaction by reference
       const transactions = await storage.getAllTransactions(1, 1000);
       const transaction = transactions.transactions.find(t => t.reference === reference);
-      
+
       if (!transaction) {
         return res.status(404).json({ message: "Transaction not found" });
       }
@@ -1892,19 +1915,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.user!.userId;
       const userShops = await storage.getShopsByOwner(userId);
-      
+
       if (userShops.length === 0) {
         return res.status(403).json({ message: "No shops found for user" });
       }
 
       const shopId = userShops[0].id;
       const products = await storage.getShopProducts(shopId);
-      
+
       // Get categories (basic list for now)
       const categories = ['Food', 'Beverages', 'Electronics', 'Clothing', 'General'];
-      
+
       const version = Date.now().toString();
-      
+
       res.json({
         version,
         products,
@@ -1917,25 +1940,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // ========== BRANCH MANAGER PRODUCT MANAGEMENT ==========
-  
+
   // Get products for a specific branch (branch manager access)
   app.get("/api/branches/:branchId/products", authenticateToken, async (req, res) => {
     try {
       const branchId = req.params.branchId;
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       // Get branch info to verify access
       const branch = await storage.getBranchById(branchId);
       if (!branch) {
         return res.status(404).json({ message: "Branch not found" });
       }
-      
+
       // Check permissions - branch manager must manage this branch or be admin
       if (userRole !== 'admin' && branch.managerId !== userId) {
         return res.status(403).json({ message: "Access denied - you can only manage your assigned branch" });
       }
-      
+
       const products = await storage.getBranchProducts(branchId);
       res.json(products);
     } catch (error) {
@@ -1943,32 +1966,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ message: "Failed to fetch branch products" });
     }
   });
-  
+
   // Create a product for a specific branch (branch manager access)
   app.post("/api/branches/:branchId/products", authenticateToken, async (req, res) => {
     try {
       const branchId = req.params.branchId;
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       // Get branch info to verify access and get shop info
       const branch = await storage.getBranchById(branchId);
       if (!branch) {
         return res.status(404).json({ message: "Branch not found" });
       }
-      
+
       // Check permissions - branch manager must manage this branch or be admin
       if (userRole !== 'admin' && branch.managerId !== userId) {
         return res.status(403).json({ message: "Access denied - you can only manage your assigned branch" });
       }
-      
+
       // Validate product data
       const productData = insertProductSchema.parse(req.body);
-      
+
       // Set the shopId (linked to shop owner) and branchId (specific to this branch)
       productData.shopId = branch.shopId;
       productData.branchId = branchId;
-      
+
       const product = await storage.createProduct(productData);
       res.status(201).json(product);
     } catch (error) {
@@ -1980,7 +2003,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
     }
   });
-  
+
   // Update a product in a specific branch (branch manager access)
   app.put("/api/branches/:branchId/products/:productId", authenticateToken, async (req, res) => {
     try {
@@ -1988,31 +2011,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const productId = req.params.productId;
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       // Get branch info to verify access
       const branch = await storage.getBranchById(branchId);
       if (!branch) {
         return res.status(404).json({ message: "Branch not found" });
       }
-      
+
       // Check permissions - branch manager must manage this branch or be admin
       if (userRole !== 'admin' && branch.managerId !== userId) {
         return res.status(403).json({ message: "Access denied - you can only manage your assigned branch" });
       }
-      
+
       // Verify product exists and belongs to this branch
       const product = await storage.getProduct(productId);
       if (!product || product.branchId !== branchId) {
         return res.status(404).json({ message: "Product not found in this branch" });
       }
-      
+
       // Validate update data
       const updates = insertProductSchema.partial().parse(req.body);
-      
+
       // Prevent changing shopId or branchId
       delete updates.shopId;
       delete updates.branchId;
-      
+
       const updatedProduct = await storage.updateProduct(productId, updates);
       res.json(updatedProduct);
     } catch (error) {
@@ -2024,7 +2047,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
     }
   });
-  
+
   // Delete a product from a specific branch (branch manager access)
   app.delete("/api/branches/:branchId/products/:productId", authenticateToken, async (req, res) => {
     try {
@@ -2032,24 +2055,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const productId = req.params.productId;
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       // Get branch info to verify access
       const branch = await storage.getBranchById(branchId);
       if (!branch) {
         return res.status(404).json({ message: "Branch not found" });
       }
-      
+
       // Check permissions - branch manager must manage this branch or be admin
       if (userRole !== 'admin' && branch.managerId !== userId) {
         return res.status(403).json({ message: "Access denied - you can only manage your assigned branch" });
       }
-      
+
       // Verify product exists and belongs to this branch
       const product = await storage.getProduct(productId);
       if (!product || product.branchId !== branchId) {
         return res.status(404).json({ message: "Product not found in this branch" });
       }
-      
+
       await storage.deleteProduct(productId);
       res.json({ message: "Product deleted successfully" });
     } catch (error) {
@@ -2074,7 +2097,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { items } = req.body;
       const results = [];
-      
+
       for (const item of items) {
         try {
           let result;
@@ -2092,7 +2115,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               }
               break;
           }
-          
+
           results.push({
             id: item.id,
             success: true,
@@ -2106,7 +2129,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           });
         }
       }
-      
+
       res.json({ results });
     } catch (error) {
       res.status(500).json({ message: "Batch sync failed" });
@@ -2119,13 +2142,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const branchId = req.params.branchId;
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       // Verify branch access
       const branch = await storage.getBranch(branchId);
       if (!branch) {
         return res.status(404).json({ message: "Branch not found" });
       }
-      
+
       if (userRole !== 'admin') {
         const userShops = await storage.getShopsByOwner(userId);
         const shopIds = userShops.map(shop => shop.id);
@@ -2133,12 +2156,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(403).json({ message: "Access denied" });
         }
       }
-      
+
       // Get branch transactions for analytics
       const transactions = await storage.getBranchTransactions(branchId);
       const currentMonth = new Date().getMonth() + 1;
       const currentYear = new Date().getFullYear();
-      
+
       // Calculate metrics
       const totalRevenue = transactions.reduce((sum, t) => sum + Number(t.amount), 0);
       const monthlyRevenue = transactions
@@ -2147,10 +2170,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return date.getMonth() + 1 === currentMonth && date.getFullYear() === currentYear;
         })
         .reduce((sum, t) => sum + Number(t.amount), 0);
-      
+
       const targetProgress = (monthlyRevenue / Number(branch.monthlyTarget)) * 100;
       const totalTransactions = transactions.length;
-      
+
       res.json({
         branchId,
         branchName: branch.name,
@@ -2173,15 +2196,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const branchId = req.params.id;
       const branch = await storage.getBranchById(branchId);
-      
+
       if (!branch) {
         return res.status(404).json({ message: "Branch not found" });
       }
-      
+
       // Check if user has access to this branch
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       if (userRole !== 'admin') {
         const userShops = await storage.getShopsByOwner(userId);
         const hasAccess = userShops.some(shop => shop.id === branch.shopId);
@@ -2189,7 +2212,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(403).json({ message: "Access denied" });
         }
       }
-      
+
       res.json(branch);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch branch details" });
@@ -2201,15 +2224,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const branchId = req.params.id;
       const branch = await storage.getBranchById(branchId);
-      
+
       if (!branch) {
         return res.status(404).json({ message: "Branch not found" });
       }
-      
+
       // Check if user has access to this branch
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       if (userRole !== 'admin') {
         const userShops = await storage.getShopsByOwner(userId);
         const hasAccess = userShops.some(shop => shop.id === branch.shopId);
@@ -2217,16 +2240,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(403).json({ message: "Access denied" });
         }
       }
-      
+
       const transactions = await storage.getBranchTransactions(branchId);
-      
+
       const totalRevenue = transactions
         .filter(t => t.status === 'completed')
         .reduce((sum, t) => sum + Number(t.amount), 0);
-      
+
       const currentMonth = new Date().getMonth() + 1;
       const currentYear = new Date().getFullYear();
-      
+
       const monthlyRevenue = transactions
         .filter(t => {
           const date = new Date(t.createdAt);
@@ -2235,11 +2258,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
                  t.status === 'completed';
         })
         .reduce((sum, t) => sum + Number(t.amount), 0);
-      
+
       const targetProgress = (monthlyRevenue / Number(branch.monthlyTarget)) * 100;
-      
+
       const totalTransactions = transactions.filter(t => t.status === 'completed').length;
-      
+
       res.json({
         branchId,
         branchName: branch.name,
@@ -2261,17 +2284,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const branchId = req.params.id;
       const days = parseInt(req.query.days as string) || 30;
-      
+
       const branch = await storage.getBranchById(branchId);
-      
+
       if (!branch) {
         return res.status(404).json({ message: "Branch not found" });
       }
-      
+
       // Check if user has access to this branch
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       if (userRole !== 'admin') {
         const userShops = await storage.getShopsByOwner(userId);
         const hasAccess = userShops.some(shop => shop.id === branch.shopId);
@@ -2279,14 +2302,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(403).json({ message: "Access denied" });
         }
       }
-      
+
       const transactions = await storage.getBranchTransactions(branchId);
-      
+
       // Group transactions by date
       const salesByDate: { [key: string]: { sales: number; transactions: number } } = {};
       const startDate = new Date();
       startDate.setDate(startDate.getDate() - days);
-      
+
       transactions
         .filter(t => t.status === 'completed' && new Date(t.createdAt) >= startDate)
         .forEach(t => {
@@ -2297,7 +2320,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           salesByDate[date].sales += Number(t.amount);
           salesByDate[date].transactions += 1;
         });
-      
+
       // Convert to array format for chart
       const salesData = Object.entries(salesByDate)
         .map(([date, data]) => ({
@@ -2306,7 +2329,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           transactions: data.transactions
         }))
         .sort((a, b) => a.date.localeCompare(b.date));
-      
+
       res.json(salesData);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch branch sales data" });
@@ -2319,7 +2342,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.user!.userId;
       const userRole = req.user!.role;
-      
+
       let branches;
       if (userRole === 'admin') {
         branches = await storage.getAllBranches();
@@ -2328,26 +2351,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (userShops.length === 0) {
           return res.json([]);
         }
-        
+
         const shopIds = userShops.map(shop => shop.id);
         branches = await storage.getBranchesByShops(shopIds);
       }
-      
+
       const currentMonth = new Date().getMonth() + 1;
       const currentYear = new Date().getFullYear();
-      
+
       const branchAnalytics = await Promise.all(branches.map(async (branch) => {
         const transactions = await storage.getBranchTransactions(branch.id);
-        
+
         const monthlyRevenue = transactions
           .filter(t => {
             const date = new Date(t.createdAt);
             return date.getMonth() + 1 === currentMonth && date.getFullYear() === currentYear;
           })
           .reduce((sum, t) => sum + Number(t.amount), 0);
-        
+
         const targetProgress = (monthlyRevenue / Number(branch.monthlyTarget)) * 100;
-        
+
         return {
           id: branch.id,
           name: branch.name,
@@ -2358,7 +2381,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           status: branch.status,
         };
       }));
-      
+
       res.json(branchAnalytics);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch branch analytics summary" });
@@ -2369,21 +2392,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/expenses", authenticateToken, async (req, res) => {
     try {
       const { page = 1, limit = 20, shopId, branchId, category, startDate, endDate } = req.query;
-      
+
       // For business owners, restrict to their shops
       if (req.user?.role === 'business_owner') {
         const userShops = await storage.getShopsByOwner(req.user.userId);
         const validShopId = userShops.find(shop => shop.id === shopId)?.id || userShops[0]?.id;
-        
+
         if (!validShopId) {
           return res.status(403).json({ message: "No shop access" });
         }
-        
+
         if (category) {
           const expenses = await storage.getExpensesByCategory(validShopId, category as string);
           return res.json({ expenses, total: expenses.length });
         }
-        
+
         if (startDate && endDate) {
           const expenses = await storage.getExpensesByDateRange(
             validShopId,
@@ -2392,22 +2415,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
           );
           return res.json({ expenses, total: expenses.length });
         }
-        
+
         if (branchId) {
           const result = await storage.getBranchExpenses(branchId as string, Number(page), Number(limit));
           return res.json(result);
         }
-        
+
         const result = await storage.getShopExpenses(validShopId, Number(page), Number(limit));
         return res.json(result);
       }
-      
+
       // Admin can access all expenses
       if (shopId) {
         const result = await storage.getShopExpenses(shopId as string, Number(page), Number(limit));
         return res.json(result);
       }
-      
+
       return res.status(400).json({ message: "Shop ID required" });
     } catch (error) {
       console.error("Error fetching expenses:", error);
@@ -2418,22 +2441,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/expenses", authenticateToken, async (req, res) => {
     try {
       const expenseData = insertExpenseSchema.parse(req.body);
-      
+
       // For business owners, ensure they can only create expenses for their shops
       if (req.user?.role === 'business_owner') {
         const userShops = await storage.getShopsByOwner(req.user.userId);
         const hasAccess = userShops.some(shop => shop.id === expenseData.shopId);
-        
+
         if (!hasAccess) {
           return res.status(403).json({ message: "Cannot create expense for this shop" });
         }
       }
-      
+
       const expense = await storage.createExpense({
         ...expenseData,
         createdBy: req.user?.userId
       });
-      
+
       res.status(201).json(expense);
     } catch (error) {
       console.error("Error creating expense:", error);
@@ -2445,23 +2468,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { id } = req.params;
       const updates = insertExpenseSchema.partial().parse(req.body);
-      
+
       // Check if expense exists and user has access
       const existingExpense = await storage.getExpense(id);
       if (!existingExpense) {
         return res.status(404).json({ message: "Expense not found" });
       }
-      
+
       // For business owners, ensure they can only edit their shop expenses
       if (req.user?.role === 'business_owner') {
         const userShops = await storage.getShopsByOwner(req.user.userId);
         const hasAccess = userShops.some(shop => shop.id === existingExpense.shopId);
-        
+
         if (!hasAccess) {
           return res.status(403).json({ message: "Cannot edit this expense" });
         }
       }
-      
+
       const expense = await storage.updateExpense(id, updates);
       res.json(expense);
     } catch (error) {
@@ -2473,23 +2496,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.delete("/api/expenses/:id", authenticateToken, async (req, res) => {
     try {
       const { id } = req.params;
-      
+
       // Check if expense exists and user has access
       const existingExpense = await storage.getExpense(id);
       if (!existingExpense) {
         return res.status(404).json({ message: "Expense not found" });
       }
-      
+
       // For business owners, ensure they can only delete their shop expenses
       if (req.user?.role === 'business_owner') {
         const userShops = await storage.getShopsByOwner(req.user.userId);
         const hasAccess = userShops.some(shop => shop.id === existingExpense.shopId);
-        
+
         if (!hasAccess) {
           return res.status(403).json({ message: "Cannot delete this expense" });
         }
       }
-      
+
       await storage.deleteExpense(id);
       res.status(204).send();
     } catch (error) {
@@ -2502,22 +2525,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/analytics/profit", authenticateToken, async (req, res) => {
     try {
       const { shopId, period = 'month' } = req.query;
-      
+
       // For business owners, restrict to their shops
       let targetShopId = shopId as string;
       if (req.user?.role === 'business_owner') {
         const userShops = await storage.getShopsByOwner(req.user.userId);
         targetShopId = userShops[0]?.id;
-        
+
         if (!targetShopId) {
           return res.status(403).json({ message: "No shop access" });
         }
       }
-      
+
       if (!targetShopId) {
         return res.status(400).json({ message: "Shop ID required" });
       }
-      
+
       // Calculate date range based on period
       const endDate = new Date();
       const startDate = new Date();
@@ -2528,7 +2551,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       } else if (period === 'year') {
         startDate.setFullYear(endDate.getFullYear() - 1);
       }
-      
+
       // Get transactions with sale items for profit calculation
       const { transactions } = await storage.getShopTransactions(targetShopId, 1, 1000);
       const filteredTransactions = transactions.filter(t => 
@@ -2537,24 +2560,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
         t.type === 'sale' &&
         t.status === 'completed'
       );
-      
+
       // Calculate revenue from sales
       const totalRevenue = filteredTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
-      
+
       // Get expenses for the period
       const expenses = await storage.getExpensesByDateRange(targetShopId, startDate, endDate);
       const totalExpenses = expenses.reduce((sum, e) => sum + Number(e.amount), 0);
-      
+
       // Calculate gross profit (we'll enhance this when sale items have cost data)
       const grossProfit = totalRevenue * 0.3; // Assuming 30% margin for now
       const netProfit = grossProfit - totalExpenses;
-      
+
       // Group expenses by category
       const expensesByCategory = expenses.reduce((acc, expense) => {
         acc[expense.category] = (acc[expense.category] || 0) + Number(expense.amount);
         return acc;
       }, {} as Record<string, number>);
-      
+
       res.json({
         period,
         totalRevenue,

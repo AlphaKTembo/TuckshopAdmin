@@ -1,10 +1,10 @@
-import { 
-  users, shops, transactions, products, saleItems, loans, loanRepayments, 
+import {
+  users, shops, transactions, products, saleItems, loans, loanRepayments,
   mobileMoneyConfigs, systemSettings, expenses,
   type User, type InsertUser, type Shop, type InsertShop,
   type Transaction, type InsertTransaction, type Product, type InsertProduct,
   type SaleItem, type InsertSaleItem, type Loan, type InsertLoan,
-  type LoanRepayment, type InsertLoanRepayment, type MobileMoneyConfig, 
+  type LoanRepayment, type InsertLoanRepayment, type MobileMoneyConfig,
   type InsertMobileMoneyConfig, type SystemSetting, type InsertSystemSetting,
   type Expense, type InsertExpense
 } from "@shared/schema";
@@ -26,25 +26,25 @@ export interface IStorage {
   createShop(shop: InsertShop): Promise<Shop>;
   updateShop(id: string, updates: Partial<InsertShop>): Promise<Shop>;
 
-  
+
   // Transaction management
   getTransaction(id: string): Promise<Transaction | undefined>;
   getShopTransactions(shopId: string, page?: number, limit?: number): Promise<{ transactions: Transaction[], total: number }>;
   getAllTransactions(page?: number, limit?: number): Promise<{ transactions: Transaction[], total: number }>;
   createTransaction(transaction: InsertTransaction): Promise<Transaction>;
   updateTransaction(id: string, updates: Partial<InsertTransaction>): Promise<Transaction>;
-  
+
   // Product management
   getProduct(id: string): Promise<Product | undefined>;
   getShopProducts(shopId: string): Promise<Product[]>;
   createProduct(product: InsertProduct): Promise<Product>;
   updateProduct(id: string, updates: Partial<InsertProduct>): Promise<Product>;
   deleteProduct(id: string): Promise<void>;
-  
+
   // Sale items
   createSaleItem(saleItem: InsertSaleItem): Promise<SaleItem>;
   getTransactionSaleItems(transactionId: string): Promise<SaleItem[]>;
-  
+
   // Expense management
   getExpense(id: string): Promise<Expense | undefined>;
   getShopExpenses(shopId: string, page?: number, limit?: number): Promise<{ expenses: Expense[], total: number }>;
@@ -53,30 +53,30 @@ export interface IStorage {
   deleteExpense(id: string): Promise<void>;
   getExpensesByDateRange(shopId: string, startDate: Date, endDate: Date): Promise<Expense[]>;
   getExpensesByCategory(shopId: string, category: string): Promise<Expense[]>;
-  
+
   // Loan management
   getLoan(id: string): Promise<Loan | undefined>;
   getShopLoans(shopId: string): Promise<Loan[]>;
   getAllLoans(status?: string, page?: number, limit?: number): Promise<{ loans: Loan[], total: number }>;
   createLoan(loan: InsertLoan): Promise<Loan>;
   updateLoan(id: string, updates: Partial<InsertLoan>): Promise<Loan>;
-  
+
   // Loan repayments
   createLoanRepayment(repayment: InsertLoanRepayment): Promise<LoanRepayment>;
   getLoanRepayments(loanId: string): Promise<LoanRepayment[]>;
-  
+
   // Mobile money configs
   getMobileMoneyConfig(operator: string): Promise<MobileMoneyConfig | undefined>;
   getAllMobileMoneyConfigs(): Promise<MobileMoneyConfig[]>;
   createMobileMoneyConfig(config: InsertMobileMoneyConfig): Promise<MobileMoneyConfig>;
   updateMobileMoneyConfig(id: string, updates: Partial<InsertMobileMoneyConfig>): Promise<MobileMoneyConfig>;
-  
+
   // System settings
   getSystemSetting(key: string): Promise<SystemSetting | undefined>;
   getAllSystemSettings(): Promise<SystemSetting[]>;
   createSystemSetting(setting: InsertSystemSetting): Promise<SystemSetting>;
   updateSystemSetting(key: string, value: string, updatedBy?: string): Promise<SystemSetting>;
-  
+
   // Analytics and reporting
   getDashboardMetrics(): Promise<{
     totalShops: number;
@@ -136,12 +136,12 @@ export class DatabaseStorage implements IStorage {
 
   async getAllShops(page = 1, limit = 20): Promise<{ shops: Shop[], total: number }> {
     const offset = (page - 1) * limit;
-    
+
     const [shopsResult, totalResult] = await Promise.all([
       db.select().from(shops).limit(limit).offset(offset).orderBy(desc(shops.createdAt)),
       db.select({ count: count() }).from(shops)
     ]);
-    
+
     return { shops: shopsResult, total: totalResult[0].count };
   }
 
@@ -245,13 +245,13 @@ export class DatabaseStorage implements IStorage {
 
     // Calculate metrics
     const totalSales = branchTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
-    
-    const todayTransactions = branchTransactions.filter(t => 
+
+    const todayTransactions = branchTransactions.filter(t =>
       t.createdAt >= startOfToday
     );
     const todaySales = todayTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
-    
-    const monthTransactions = branchTransactions.filter(t => 
+
+    const monthTransactions = branchTransactions.filter(t =>
       t.createdAt >= startOfMonth
     );
     const monthlySales = monthTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
@@ -274,7 +274,7 @@ export class DatabaseStorage implements IStorage {
 
   async getShopTransactions(shopId: string, page = 1, limit = 20): Promise<{ transactions: Transaction[], total: number }> {
     const offset = (page - 1) * limit;
-    
+
     const [transactionsResult, totalResult] = await Promise.all([
       db.select().from(transactions)
         .where(eq(transactions.shopId, shopId))
@@ -283,13 +283,13 @@ export class DatabaseStorage implements IStorage {
         .orderBy(desc(transactions.createdAt)),
       db.select({ count: count() }).from(transactions).where(eq(transactions.shopId, shopId))
     ]);
-    
+
     return { transactions: transactionsResult, total: totalResult[0].count };
   }
 
   async getAllTransactions(page = 1, limit = 20): Promise<{ transactions: Transaction[], total: number }> {
     const offset = (page - 1) * limit;
-    
+
     const [transactionsResult, totalResult] = await Promise.all([
       db.select().from(transactions)
         .limit(limit)
@@ -297,7 +297,7 @@ export class DatabaseStorage implements IStorage {
         .orderBy(desc(transactions.createdAt)),
       db.select({ count: count() }).from(transactions)
     ]);
-    
+
     return { transactions: transactionsResult, total: totalResult[0].count };
   }
 
@@ -378,9 +378,9 @@ export class DatabaseStorage implements IStorage {
 
   async getAllLoans(status?: string, page = 1, limit = 20): Promise<{ loans: Loan[], total: number }> {
     const offset = (page - 1) * limit;
-    
+
     const whereCondition = status ? eq(loans.status, status as any) : undefined;
-    
+
     const [loansResult, totalResult] = await Promise.all([
       db.select().from(loans)
         .where(whereCondition)
@@ -389,7 +389,7 @@ export class DatabaseStorage implements IStorage {
         .orderBy(desc(loans.createdAt)),
       db.select({ count: count() }).from(loans).where(whereCondition)
     ]);
-    
+
     return { loans: loansResult, total: totalResult[0].count };
   }
 
@@ -485,7 +485,7 @@ export class DatabaseStorage implements IStorage {
   }> {
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    
+
     const [
       totalShopsResult,
       activeShopsResult,
@@ -588,7 +588,7 @@ export class DatabaseStorage implements IStorage {
 
   async getShopExpenses(shopId: string, page = 1, limit = 20): Promise<{ expenses: Expense[], total: number }> {
     const offset = (page - 1) * limit;
-    
+
     const [expensesResult, totalResult] = await Promise.all([
       db.select().from(expenses)
         .where(eq(expenses.shopId, shopId))
@@ -597,13 +597,13 @@ export class DatabaseStorage implements IStorage {
         .orderBy(desc(expenses.date)),
       db.select({ count: count() }).from(expenses).where(eq(expenses.shopId, shopId))
     ]);
-    
+
     return { expenses: expensesResult, total: totalResult[0].count };
   }
 
   async getBranchExpenses(branchId: string, page = 1, limit = 20): Promise<{ expenses: Expense[], total: number }> {
     const offset = (page - 1) * limit;
-    
+
     const [expensesResult, totalResult] = await Promise.all([
       db.select().from(expenses)
         .where(eq(expenses.branchId, branchId))
@@ -612,7 +612,7 @@ export class DatabaseStorage implements IStorage {
         .orderBy(desc(expenses.date)),
       db.select({ count: count() }).from(expenses).where(eq(expenses.branchId, branchId))
     ]);
-    
+
     return { expenses: expensesResult, total: totalResult[0].count };
   }
 
