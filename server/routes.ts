@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { 
   insertUserSchema, insertShopSchema, insertTransactionSchema, 
-  insertProductSchema, insertLoanSchema, insertExpenseSchema, loginSchema, insertBranchSchema
+  insertProductSchema, insertLoanSchema, insertExpenseSchema, loginSchema
 } from "@shared/schema";
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';

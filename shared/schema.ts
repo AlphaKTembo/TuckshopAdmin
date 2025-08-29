@@ -4,7 +4,7 @@ import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 
 // Enums
-export const userRoleEnum = pgEnum('user_role', ['admin', 'shop_owner', 'business_owner', 'branch_manager', 'cashier']);
+export const userRoleEnum = pgEnum('user_role', ['admin', 'shop_owner']);
 export const transactionTypeEnum = pgEnum('transaction_type', ['sale', 'airtime', 'data', 'mobile_money']);
 export const transactionStatusEnum = pgEnum('transaction_status', ['pending', 'completed', 'failed', 'refunded']);
 export const loanStatusEnum = pgEnum('loan_status', ['pending', 'approved', 'disbursed', 'repaying', 'completed', 'defaulted']);
@@ -47,24 +47,6 @@ export const shops = pgTable("shops", {
   currentDebt: decimal("current_debt", { precision: 15, scale: 2 }).default('0.00'),
   totalSales: decimal("total_sales", { precision: 15, scale: 2 }).default('0.00'),
   monthlyTarget: decimal("monthly_target", { precision: 15, scale: 2 }).default('10000.00'),
-  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
-  updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
-});
-
-// Branches table for multi-branch shops
-export const branches = pgTable("branches", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  shopId: varchar("shop_id").notNull().references(() => shops.id, { onDelete: 'cascade' }),
-  managerId: varchar("manager_id").references(() => users.id),
-  name: text("name").notNull(),
-  address: text("address").notNull(),
-  city: text("city").notNull(),
-  country: text("country"),
-  phone: text("phone"),
-  status: shopStatusEnum("status").notNull().default('pending_kyc'),
-  monthlyTarget: decimal("monthly_target", { precision: 15, scale: 2 }).default('10000.00'),
-  managerUsername: text("manager_username"),
-  managerPassword: text("manager_password"),
   createdAt: timestamp("created_at").default(sql`now()`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
 });
@@ -203,12 +185,6 @@ export const shopsRelations = relations(shops, ({ one, many }) => ({
   products: many(products),
   loans: many(loans),
   expenses: many(expenses),
-  branches: many(branches),
-}));
-
-export const branchesRelations = relations(branches, ({ one }) => ({
-  shop: one(shops, { fields: [branches.shopId], references: [shops.id] }),
-  manager: one(users, { fields: [branches.managerId], references: [users.id] }),
 }));
 
 
