@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
 import { LoanDetails } from "@/components/loans/loan-details";
 import { useToast } from "@/hooks/use-toast";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -33,11 +34,10 @@ import {
 
 // Loan Calculator Component
 function LoanCalculator({ loanEligibility }: { loanEligibility: LoanEligibility }) {
-  const [selectedPercentage, setSelectedPercentage] = useState<number>(100);
+  const [loanAmount, setLoanAmount] = useState<number>(0);
   const [selectedTermMonths, setSelectedTermMonths] = useState<number>(3);
 
   const maxAmount = Number(loanEligibility.maxAmount);
-  const loanAmount = (maxAmount * selectedPercentage) / 100;
   const termDays = selectedTermMonths * 30;
   
   // Calculate interest (10% per month)
@@ -51,21 +51,27 @@ function LoanCalculator({ loanEligibility }: { loanEligibility: LoanEligibility 
   const dailyRepaymentAmount = (estimatedDailySales * dailyRepaymentPercentage) / 100;
   const estimatedDaysToRepay = Math.ceil(totalRepayment / dailyRepaymentAmount);
 
+  const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = parseFloat(e.target.value) || 0;
+    setLoanAmount(Math.min(value, maxAmount)); // Ensure it doesn't exceed max
+  };
+
   return (
     <div className="space-y-4">
       <div>
-        <label className="text-sm font-medium">Loan Amount</label>
-        <Select value={selectedPercentage.toString()} onValueChange={(value) => setSelectedPercentage(Number(value))}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="25">25% - {formatCurrency((maxAmount * 0.25).toString())}</SelectItem>
-            <SelectItem value="50">50% - {formatCurrency((maxAmount * 0.5).toString())}</SelectItem>
-            <SelectItem value="75">75% - {formatCurrency((maxAmount * 0.75).toString())}</SelectItem>
-            <SelectItem value="100">100% - {formatCurrency(maxAmount.toString())} (Maximum)</SelectItem>
-          </SelectContent>
-        </Select>
+        <label className="text-sm font-medium">Loan Amount ($)</label>
+        <Input
+          type="number"
+          step="0.01"
+          min="0"
+          max={maxAmount}
+          value={loanAmount || ''}
+          onChange={handleAmountChange}
+          placeholder="Enter amount"
+        />
+        <div className="text-xs text-muted-foreground mt-1">
+          Maximum: {formatCurrency(maxAmount.toString())} (75% of your last 2 weeks sales)
+        </div>
       </div>
 
       <div>
