@@ -212,7 +212,7 @@ export default function ShopDashboard() {
 
   const creditUtilization = metrics ? (parseFloat(metrics.creditUsed) / parseFloat(metrics.creditLimit)) * 100 : 0;
   const targetProgress = metrics?.targetProgress || 0;
-  
+
   const CHART_COLORS = ['#2563eb', '#059669', '#dc2626', '#7c3aed', '#ea580c'];
   const getGrowthColor = (value: number) => value >= 0 ? 'text-green-600' : 'text-red-600';
   const getGrowthIcon = (value: number) => value >= 0 ? TrendingUp : TrendingDown;
@@ -220,7 +220,7 @@ export default function ShopDashboard() {
   return (
     <div className="flex h-screen bg-background">
       <Sidebar />
-      
+
       <div className="flex-1 flex flex-col overflow-hidden">
         <header className="border-b bg-background px-4 sm:px-6 py-4">
           <div className="flex items-center justify-between flex-wrap gap-4">
@@ -636,7 +636,7 @@ export default function ShopDashboard() {
                         {formatCurrency(metrics?.averageOrderValue || "0")}
                       </span>
                     </div>
-                    
+
                     <div className="flex items-center justify-between p-3 bg-blue-50 rounded-lg">
                       <div className="flex items-center gap-2">
                         <Users className="w-5 h-5 text-blue-600" />
@@ -646,7 +646,7 @@ export default function ShopDashboard() {
                         {metrics?.repeatCustomerRate || 0}%
                       </span>
                     </div>
-                    
+
                     <div className="flex items-center justify-between p-3 bg-purple-50 rounded-lg">
                       <div className="flex items-center gap-2">
                         <Clock className="w-5 h-5 text-purple-600" />
@@ -736,30 +736,20 @@ export default function ShopDashboard() {
                                 <span className="font-medium">{loanEligibility.riskScore}/100</span>
                               </div>
                               <Progress value={loanEligibility.riskScore} className="h-2" />
-                              
+
                               <div className="text-sm text-muted-foreground">
-                                Based on your sales performance and business history
+                                Based on your last 2 weeks of sales performance
                               </div>
                             </div>
                           </div>
                         )}
 
                         <div className="pt-4 border-t">
-                          <h4 className="font-medium mb-3">Sales Performance Analysis</h4>
+                          <h4 className="font-medium mb-3">Recent Sales Performance</h4>
                           <div className="space-y-2 text-sm">
                             <div className="flex justify-between">
-                              <span>Average Monthly Sales</span>
+                              <span>Last 2 Weeks Sales</span>
                               <span className="font-medium">{formatCurrency(loanEligibility.salesHistory.averageMonthlySales)}</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span>Sales Consistency</span>
-                              <span className="font-medium">{loanEligibility.salesHistory.salesConsistency}%</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span>Growth Trend</span>
-                              <span className={`font-medium ${loanEligibility.salesHistory.growthTrend >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                                {loanEligibility.salesHistory.growthTrend >= 0 ? '+' : ''}{loanEligibility.salesHistory.growthTrend}%
-                              </span>
                             </div>
                           </div>
                         </div>
