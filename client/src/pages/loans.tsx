@@ -462,26 +462,32 @@ export default function Loans() {
             </Card>
           </div>
 
-          {/* Filters */}
-          <div className="flex justify-between items-center mb-6">
-            <div className="flex items-center space-x-4">
-              <label className="text-sm font-medium text-foreground">Filter by Status:</label>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-40" data-testid="select-loan-status-filter">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Loans</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="approved">Approved</SelectItem>
-                  <SelectItem value="disbursed">Disbursed</SelectItem>
-                  <SelectItem value="repaying">Repaying</SelectItem>
-                  <SelectItem value="completed">Completed</SelectItem>
-                  <SelectItem value="defaulted">Defaulted</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+          {/* Loan Status Tabs */}
+          <Tabs value={statusFilter} onValueChange={setStatusFilter} className="mb-6">
+            <TabsList className="grid w-full grid-cols-7">
+              <TabsTrigger value="all" data-testid="tab-all-loans">
+                All ({loans.length})
+              </TabsTrigger>
+              <TabsTrigger value="pending" data-testid="tab-pending-loans">
+                Pending ({pendingLoans})
+              </TabsTrigger>
+              <TabsTrigger value="approved" data-testid="tab-approved-loans">
+                Approved ({loans.filter((l: Loan) => l.status === 'approved').length})
+              </TabsTrigger>
+              <TabsTrigger value="disbursed" data-testid="tab-disbursed-loans">
+                Disbursed ({loans.filter((l: Loan) => l.status === 'disbursed').length})
+              </TabsTrigger>
+              <TabsTrigger value="repaying" data-testid="tab-repaying-loans">
+                Repaying ({loans.filter((l: Loan) => l.status === 'repaying').length})
+              </TabsTrigger>
+              <TabsTrigger value="completed" data-testid="tab-completed-loans">
+                Completed ({completedLoans})
+              </TabsTrigger>
+              <TabsTrigger value="defaulted" data-testid="tab-defaulted-loans">
+                Defaulted ({loans.filter((l: Loan) => l.status === 'defaulted').length})
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
           {/* Loans Grid */}
           {isLoading ? (
