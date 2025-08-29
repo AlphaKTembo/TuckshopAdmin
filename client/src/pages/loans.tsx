@@ -354,14 +354,26 @@ export default function Loans() {
                     <p className="text-sm text-muted-foreground mb-4">
                       {loanEligibility.reason}
                     </p>
-                    <Button 
-                      onClick={() => setShowApplicationDialog(true)}
-                      className="w-full md:w-auto"
-                      data-testid="button-apply-loan-main"
-                    >
-                      <Plus className="w-4 h-4 mr-2" />
-                      Apply for Business Loan
-                    </Button>
+                    <div className="flex flex-col sm:flex-row gap-3">
+                      <Button 
+                        onClick={() => setShowApplicationDialog(true)}
+                        size="lg"
+                        className="flex-1 bg-green-600 hover:bg-green-700 text-white"
+                        data-testid="button-apply-loan-main"
+                      >
+                        <Banknote className="w-5 h-5 mr-2" />
+                        Apply for Loan Now
+                      </Button>
+                      <Button 
+                        onClick={() => setShowApplicationDialog(true)}
+                        variant="outline"
+                        size="lg"
+                        className="flex-1 border-blue-300 text-blue-700 hover:bg-blue-50"
+                      >
+                        <Calculator className="w-5 h-5 mr-2" />
+                        Calculate Loan Terms
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
               ) : (
@@ -491,12 +503,23 @@ export default function Loans() {
               <CardContent className="flex flex-col items-center justify-center py-12">
                 <Banknote className="w-16 h-16 text-muted-foreground mb-4" />
                 <h3 className="text-lg font-semibold text-foreground mb-2">No Loans Found</h3>
-                <p className="text-muted-foreground text-center">
+                <p className="text-muted-foreground text-center mb-6">
                   {statusFilter === 'all' 
                     ? "No loan applications have been submitted yet." 
                     : `No loans found with status: ${statusFilter}`
                   }
                 </p>
+                {user?.role === 'shop_owner' && loanEligibility?.isEligible && statusFilter === 'all' && (
+                  <Button 
+                    onClick={() => setShowApplicationDialog(true)}
+                    size="lg"
+                    className="bg-primary hover:bg-primary/90"
+                    data-testid="button-apply-loan-empty-state"
+                  >
+                    <Plus className="w-5 h-5 mr-2" />
+                    Apply for Your First Loan
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ) : (
