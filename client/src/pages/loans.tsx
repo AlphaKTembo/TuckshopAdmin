@@ -35,7 +35,7 @@ import {
 // Loan Calculator Component
 function LoanCalculator({ loanEligibility }: { loanEligibility: LoanEligibility }) {
   const [loanAmount, setLoanAmount] = useState<number>(0);
-  const [selectedTermMonths, setSelectedTermMonths] = useState<number>(3);
+  const selectedTermMonths = 1; // Fixed to 1 month
 
   const maxAmount = Number(loanEligibility.maxAmount);
   const termDays = selectedTermMonths * 30;
@@ -76,17 +76,12 @@ function LoanCalculator({ loanEligibility }: { loanEligibility: LoanEligibility 
 
       <div>
         <label className="text-sm font-medium">Repayment Period</label>
-        <Select value={selectedTermMonths.toString()} onValueChange={(value) => setSelectedTermMonths(Number(value))}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="1">1 month</SelectItem>
-            <SelectItem value="2">2 months</SelectItem>
-            <SelectItem value="3">3 months</SelectItem>
-            <SelectItem value="6">6 months</SelectItem>
-          </SelectContent>
-        </Select>
+        <div className="flex items-center h-10 px-3 py-2 text-sm border border-input bg-background rounded-md">
+          1 month (30 days)
+        </div>
+        <div className="text-xs text-muted-foreground mt-1">
+          Fixed repayment period for all tuckshop loans
+        </div>
       </div>
 
       {/* Loan Calculation Summary */}

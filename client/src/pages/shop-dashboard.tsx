@@ -806,17 +806,12 @@ export default function ShopDashboard() {
 
                           <div>
                             <label className="text-sm font-medium">Repayment Period</label>
-                            <Select>
-                              <SelectTrigger>
-                                <SelectValue placeholder="Select period" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="3">3 months</SelectItem>
-                                <SelectItem value="6">6 months</SelectItem>
-                                <SelectItem value="12">12 months</SelectItem>
-                                <SelectItem value="24">24 months</SelectItem>
-                              </SelectContent>
-                            </Select>
+                            <div className="flex items-center h-10 px-3 py-2 text-sm border border-input bg-background rounded-md">
+                              1 month (30 days)
+                            </div>
+                            <div className="text-xs text-muted-foreground mt-1">
+                              Fixed repayment period for all tuckshop loans
+                            </div>
                           </div>
 
                           <div className="bg-gray-50 p-3 rounded-lg">
@@ -830,8 +825,8 @@ export default function ShopDashboard() {
                                 <span>{loanEligibility.interestRate}%</span>
                               </div>
                               <div className="flex justify-between font-medium">
-                                <span>Est. Monthly Payment:</span>
-                                <span>Calculated after selection</span>
+                                <span>Total Repayment (1 month):</span>
+                                <span>Principal + 10% interest</span>
                               </div>
                             </div>
                           </div>
