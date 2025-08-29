@@ -59,8 +59,7 @@ export default function Products() {
     costPrice: "",
     sellingPrice: "",
     stockQuantity: "0",
-    lowStockThreshold: "10",
-    branchId: ""
+    lowStockThreshold: "10"
   });
 
   // Fetch user's shops to get shopId
@@ -68,20 +67,13 @@ export default function Products() {
     queryKey: ["/api/shops"],
   });
 
-  // Fetch branches if user is shop owner
-  const { data: branchesResponse } = useQuery({
-    queryKey: ["/api/branches"],
-    enabled: user?.role === 'shop_owner'
-  });
-
   const shops = (shopsResponse as any)?.shops || [];
-  const branches = branchesResponse || [];
-  const shopId = user?.role === 'shop_owner' && shops.length > 0 ? shops[0].id : '';
+  const shopId = (user?.role === 'shop_owner' || user?.role === 'business_owner') && shops.length > 0 ? shops[0].id : '';
 
   // Fetch products
   const { data: products = [], isLoading: productsLoading } = useQuery({
     queryKey: ["/api/products"],
-    enabled: ['business_owner', 'branch_manager', 'cashier'].includes(user?.role || '')
+    enabled: ['business_owner', 'shop_owner'].includes(user?.role || '')
   });
 
   const totalProducts = products.length;
@@ -104,8 +96,7 @@ export default function Products() {
         costPrice: "",
         sellingPrice: "",
         stockQuantity: "0",
-        lowStockThreshold: "10",
-        branchId: ""
+        lowStockThreshold: "10"
       });
       toast({
         title: "Success",
@@ -196,7 +187,6 @@ export default function Products() {
       sellingPrice,
       stockQuantity,
       lowStockThreshold,
-      branchId: formData.branchId || null
     });
   };
 
@@ -327,26 +317,6 @@ export default function Products() {
                     />
                   </div>
                 </div>
-                {branches.length > 0 && (
-                  <div className="space-y-2">
-                    <Label htmlFor="branchId">Branch</Label>
-                    <select
-                      id="branchId"
-                      name="branchId"
-                      value={formData.branchId}
-                      onChange={handleChange}
-                      className="w-full p-2 border rounded-md"
-                      data-testid="select-branch"
-                    >
-                      <option value="">All Branches</option>
-                      {branches.map((branch: any) => (
-                        <option key={branch.id} value={branch.id}>
-                          {branch.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
                 <div className="space-y-2">
                   <Label htmlFor="description">Description</Label>
                   <textarea

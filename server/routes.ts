@@ -903,7 +903,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Shop-scoped products endpoint for easy access
   app.get("/api/products", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      if (!['business_owner', 'shop_owner'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -924,7 +924,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/products", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      if (!['business_owner', 'shop_owner'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -948,7 +948,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/products/:id", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      if (!['business_owner', 'shop_owner'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -1124,7 +1124,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Profit analytics endpoint
   app.get("/api/analytics/profit", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      if (!['business_owner', 'shop_owner'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -1474,7 +1474,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/shop/sales", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      if (!['business_owner', 'shop_owner'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -1511,7 +1511,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/shop/transactions/recent", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      if (!['business_owner', 'shop_owner'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -1532,7 +1532,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/shop/loan-status", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      if (!['business_owner', 'shop_owner'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -1553,7 +1553,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/shop/loan-eligibility", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      if (!['business_owner', 'shop_owner'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -1573,7 +1573,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/shop/top-products", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      if (!['business_owner', 'shop_owner'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -1623,7 +1623,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/shop/customer-insights", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      if (!['business_owner', 'shop_owner'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -1668,7 +1668,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/shop/hourly-sales", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      if (!['business_owner', 'shop_owner'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -1708,7 +1708,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/shop/payment-methods", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      if (!['business_owner', 'shop_owner'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
@@ -1749,7 +1749,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/shop/loans", authenticateToken, async (req, res) => {
     try {
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(req.user?.role || '')) {
+      if (!['business_owner', 'shop_owner'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
