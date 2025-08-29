@@ -31,6 +31,109 @@ import {
   FileText
 } from "lucide-react";
 
+// Loan Calculator Component
+function LoanCalculator({ loanEligibility }: { loanEligibility: LoanEligibility }) {
+  const [selectedPercentage, setSelectedPercentage] = useState<number>(100);
+  const [selectedTermMonths, setSelectedTermMonths] = useState<number>(3);
+
+  const maxAmount = Number(loanEligibility.maxAmount);
+  const loanAmount = (maxAmount * selectedPercentage) / 100;
+  const termDays = selectedTermMonths * 30;
+  
+  // Calculate interest (10% per month)
+  const monthlyInterestRate = 10;
+  const interest = loanAmount * (monthlyInterestRate / 100) * selectedTermMonths;
+  const totalRepayment = loanAmount + interest;
+  
+  // Calculate daily automatic repayment (10% of daily sales)
+  const dailyRepaymentPercentage = 10;
+  const estimatedDailySales = 21; // Based on current metrics
+  const dailyRepaymentAmount = (estimatedDailySales * dailyRepaymentPercentage) / 100;
+  const estimatedDaysToRepay = Math.ceil(totalRepayment / dailyRepaymentAmount);
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <label className="text-sm font-medium">Loan Amount</label>
+        <Select value={selectedPercentage.toString()} onValueChange={(value) => setSelectedPercentage(Number(value))}>
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="25">25% - {formatCurrency((maxAmount * 0.25).toString())}</SelectItem>
+            <SelectItem value="50">50% - {formatCurrency((maxAmount * 0.5).toString())}</SelectItem>
+            <SelectItem value="75">75% - {formatCurrency((maxAmount * 0.75).toString())}</SelectItem>
+            <SelectItem value="100">100% - {formatCurrency(maxAmount.toString())} (Maximum)</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div>
+        <label className="text-sm font-medium">Repayment Period</label>
+        <Select value={selectedTermMonths.toString()} onValueChange={(value) => setSelectedTermMonths(Number(value))}>
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="1">1 month</SelectItem>
+            <SelectItem value="2">2 months</SelectItem>
+            <SelectItem value="3">3 months</SelectItem>
+            <SelectItem value="6">6 months</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Loan Calculation Summary */}
+      <div className="bg-blue-50 border border-blue-200 p-4 rounded-lg">
+        <h4 className="font-medium text-blue-800 mb-3 flex items-center">
+          <Calculator className="w-4 h-4 mr-2" />
+          Your Loan Summary
+        </h4>
+        <div className="space-y-2 text-sm">
+          <div className="flex justify-between">
+            <span>Loan Amount:</span>
+            <span className="font-semibold">{formatCurrency(loanAmount.toString())}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Interest ({monthlyInterestRate}% per month):</span>
+            <span className="font-semibold">{formatCurrency(interest.toString())}</span>
+          </div>
+          <div className="flex justify-between border-t pt-2">
+            <span className="font-medium">Total to Repay:</span>
+            <span className="font-bold text-lg text-blue-700">{formatCurrency(totalRepayment.toString())}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Repayment Details */}
+      <div className="bg-green-50 border border-green-200 p-4 rounded-lg">
+        <h4 className="font-medium text-green-800 mb-3 flex items-center">
+          <Clock className="w-4 h-4 mr-2" />
+          Automatic Repayment Plan
+        </h4>
+        <div className="space-y-2 text-sm">
+          <div className="flex justify-between">
+            <span>Daily Sales (estimated):</span>
+            <span>{formatCurrency(estimatedDailySales.toString())}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Daily Repayment (10% of sales):</span>
+            <span className="font-semibold">{formatCurrency(dailyRepaymentAmount.toString())}</span>
+          </div>
+          <div className="flex justify-between border-t pt-2">
+            <span className="font-medium">Estimated Time to Repay:</span>
+            <span className="font-bold text-green-700">{estimatedDaysToRepay} days</span>
+          </div>
+        </div>
+        <div className="mt-3 p-2 bg-white rounded text-xs text-gray-600">
+          <strong>How it works:</strong> 10% of your daily sales automatically goes toward loan repayment. 
+          On days with higher sales, you'll repay faster!
+        </div>
+      </div>
+    </div>
+  );
+}
+
 interface Loan {
   id: string;
   shopId: string;
@@ -618,22 +721,9 @@ export default function Loans() {
                 <CardContent className="space-y-4">
                   {loanEligibility?.isEligible ? (
                     <>
+                      <LoanCalculator loanEligibility={loanEligibility} />
+                      
                       <div className="space-y-4">
-                        <div>
-                          <label className="text-sm font-medium">Loan Amount</label>
-                          <Select>
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select amount" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="25">25% of eligible amount</SelectItem>
-                              <SelectItem value="50">50% of eligible amount</SelectItem>
-                              <SelectItem value="75">75% of eligible amount</SelectItem>
-                              <SelectItem value="100">Maximum eligible amount</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-
                         <div>
                           <label className="text-sm font-medium">Loan Purpose</label>
                           <Select>
@@ -648,38 +738,6 @@ export default function Loans() {
                               <SelectItem value="other">Other</SelectItem>
                             </SelectContent>
                           </Select>
-                        </div>
-
-                        <div>
-                          <label className="text-sm font-medium">Repayment Period</label>
-                          <Select>
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select period" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="3">3 months</SelectItem>
-                              <SelectItem value="6">6 months</SelectItem>
-                              <SelectItem value="12">12 months</SelectItem>
-                              <SelectItem value="24">24 months</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-
-                        <div className="bg-gray-50 p-3 rounded-lg">
-                          <div className="text-sm space-y-1">
-                            <div className="flex justify-between">
-                              <span>Processing Fee:</span>
-                              <span>2% of loan amount</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span>Monthly Interest:</span>
-                              <span>{loanEligibility.interestRate}%</span>
-                            </div>
-                            <div className="flex justify-between font-medium">
-                              <span>Est. Monthly Payment:</span>
-                              <span>Calculated after selection</span>
-                            </div>
-                          </div>
                         </div>
 
                         <Button className="w-full" data-testid="button-submit-loan">
