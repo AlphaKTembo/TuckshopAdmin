@@ -139,7 +139,7 @@ export default function Shops() {
     <div className="flex h-screen bg-background">
       <Sidebar />
       
-      <main className="flex-1 overflow-hidden h-screen">
+      <main className="flex-1 overflow-y-auto h-screen">
         <Header
           title="Shop Management"
           description={`Manage ${totalShops} registered shops and their KYC status`}

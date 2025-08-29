@@ -155,7 +155,7 @@ export default function Users() {
     <div className="flex h-screen bg-background">
       <Sidebar />
       
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col overflow-y-auto">
         <header className="border-b bg-background px-6 py-4">
           <div className="flex items-center justify-between">
             <div>

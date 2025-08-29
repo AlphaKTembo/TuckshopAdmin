@@ -64,7 +64,7 @@ export default function Dashboard() {
     <div className="flex h-screen bg-background">
       <Sidebar />
       
-      <main className="flex-1 overflow-hidden lg:ml-0">
+      <main className="flex-1 overflow-y-auto lg:ml-0">
         <Header
           title="Loan Management Dashboard"
           description="Monitor loan applications, approvals, and repayments"

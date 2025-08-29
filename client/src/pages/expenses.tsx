@@ -200,7 +200,7 @@ export default function Expenses() {
   }
 
   return (
-    <div className="h-screen overflow-hidden flex flex-col">
+    <div className="h-screen overflow-y-auto flex flex-col">
       {/* Header */}
       <div className="p-6 border-b bg-background">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

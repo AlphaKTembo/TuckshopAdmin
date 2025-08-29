@@ -308,7 +308,7 @@ export default function Loans() {
     <div className="flex h-screen bg-background">
       <Sidebar />
       
-      <main className="flex-1 overflow-hidden">
+      <main className="flex-1 overflow-y-auto">
         <Header
           title={user?.role === 'admin' ? "Loan Management" : "My Loans"}
           description={user?.role === 'admin' ? `Manage ${totalLoans} loan applications and monitor repayments` : "View and apply for business loans"}

@@ -114,7 +114,7 @@ export default function Analytics() {
     <div className="flex h-screen bg-background">
       <Sidebar />
       
-      <main className="flex-1 overflow-hidden">
+      <main className="flex-1 overflow-y-auto">
         <Header
           title="Analytics & Reports"
           description="Comprehensive business intelligence and performance metrics"

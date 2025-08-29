@@ -109,7 +109,7 @@ export default function Transactions() {
     <div className="flex h-screen bg-background">
       <Sidebar />
       
-      <main className="flex-1 overflow-hidden">
+      <main className="flex-1 overflow-y-auto">
         <Header
           title="Transaction Management"
           description={`Monitor and manage ${totalTransactions} transactions across all shops`}
