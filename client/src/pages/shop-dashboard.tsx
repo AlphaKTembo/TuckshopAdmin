@@ -840,7 +840,6 @@ export default function ShopDashboard() {
                             <Banknote className="w-4 h-4 mr-2" />
                             Submit Loan Application
                           </Button>
-                        </div>
                       </>
                     ) : (
                       <div className="text-center py-8">
