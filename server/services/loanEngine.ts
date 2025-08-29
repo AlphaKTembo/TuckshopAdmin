@@ -98,8 +98,8 @@ class LoanEngine {
       // Calculate max loan amount (75% of last 2 weeks sales)
       const maxAmount = Math.min(last2WeeksSales * 0.75, 5000); // Max 75% of 2-week sales or $5k
 
-      // Interest rate based on risk score
-      const interestRate = Math.max(5, Math.min(25, 30 - (riskAssessment.score / 4)));
+      // Fixed 10% monthly interest rate
+      const interestRate = 10;
 
       return {
         isEligible,
@@ -210,19 +210,13 @@ class LoanEngine {
   }
 
   calculateInterestRate(riskScore: number): number {
-    // Base rate + risk premium
-    const baseRate = 0.15; // 15% annual base rate
-
-    if (riskScore >= 80) return baseRate; // Lowest risk
-    if (riskScore >= 70) return baseRate + 0.05; // 20%
-    if (riskScore >= 60) return baseRate + 0.10; // 25%
-    if (riskScore >= 50) return baseRate + 0.15; // 30%
-    return baseRate + 0.25; // 40% for highest risk
+    // Fixed 10% monthly rate for tuckshops
+    return 10; // 10% per month
   }
 
-  calculateTotalAmount(principal: number, annualRate: number, termDays: number): number {
-    // Simple interest calculation
-    const interest = principal * annualRate * (termDays / 365);
+  calculateTotalAmount(principal: number, monthlyRate: number, termDays: number): number {
+    // Monthly interest calculation - 10% per month
+    const interest = principal * (monthlyRate / 100) * (termDays / 30);
     return principal + interest;
   }
 
