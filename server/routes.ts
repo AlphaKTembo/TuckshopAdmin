@@ -717,12 +717,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let loans;
       if (req.user?.role === 'admin') {
         // Admins see all loans
-        loans = await storage.getLoans({
-          page,
-          limit,
-          status,
-          searchTerm
-        });
+        loans = await storage.getAllLoans(status, page, limit);
       } else {
         // Shop owners see only their loans
         const shops = await storage.getShopsByOwner(req.user.userId);
@@ -730,13 +725,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.json({ loans: [], total: 0, page, totalPages: 0 });
         }
         const shopId = shops[0].id;
-        loans = await storage.getLoans({
-          page,
-          limit,
-          status,
-          searchTerm,
-          shopId
-        });
+        loans = await storage.getShopLoans(shopId);
       }
 
       res.json(loans);
