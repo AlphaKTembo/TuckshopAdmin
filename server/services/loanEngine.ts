@@ -22,15 +22,15 @@ class LoanEngine {
     // Get shop transaction history (last 6 months)
     const sixMonthsAgo = new Date();
     sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-    
+
     const { transactions } = await storage.getShopTransactions(shopId, 1, 1000);
-    const recentTransactions = transactions.filter(t => 
+    const recentTransactions = transactions.filter(t =>
       new Date(t.createdAt) >= sixMonthsAgo && t.status === 'completed'
     );
 
     // Get loan history
     const loans = await storage.getShopLoans(shopId);
-    
+
     // Calculate factors
     const factors = {
       salesHistory: this.calculateSalesHistoryScore(recentTransactions),
@@ -80,47 +80,47 @@ class LoanEngine {
       // Get transaction data for sales analysis
       const { transactions } = await storage.getShopTransactions(shopId, 1, 1000);
       const completedTransactions = transactions.filter(t => t.status === 'completed');
-      
+
       // Calculate sales metrics
       const totalSales = completedTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
       const monthlyAverage = totalSales / 6; // Assuming 6 months of data
-      
+
       // Calculate consistency (coefficient of variation)
       const monthlySales = [];
       for (let i = 0; i < 6; i++) {
         const monthStart = new Date();
         monthStart.setMonth(monthStart.getMonth() - i);
         monthStart.setDate(1);
-        
+
         const monthEnd = new Date(monthStart);
         monthEnd.setMonth(monthEnd.getMonth() + 1);
-        
+
         const monthSales = completedTransactions
           .filter(t => {
             const date = new Date(t.createdAt);
             return date >= monthStart && date < monthEnd;
           })
           .reduce((sum, t) => sum + Number(t.amount), 0);
-        
+
         monthlySales.push(monthSales);
       }
-      
+
       const avgMonthlySales = monthlySales.reduce((a, b) => a + b, 0) / monthlySales.length;
       const variance = monthlySales.reduce((sum, sales) => sum + Math.pow(sales - avgMonthlySales, 2), 0) / monthlySales.length;
       const stdDev = Math.sqrt(variance);
       const consistency = avgMonthlySales > 0 ? Math.max(0, 100 - (stdDev / avgMonthlySales * 100)) : 0;
-      
+
       // Calculate growth trend
       const recentSales = monthlySales.slice(0, 3).reduce((a, b) => a + b, 0) / 3;
       const olderSales = monthlySales.slice(3, 6).reduce((a, b) => a + b, 0) / 3;
       const growthTrend = olderSales > 0 ? ((recentSales - olderSales) / olderSales) * 100 : 0;
 
-      // Determine eligibility
-      const isEligible = riskAssessment.score >= 60 && totalSales >= 1000; // Minimum requirements
-      
+      // Determine eligibility - lower threshold for tuckshops
+      const isEligible = riskAssessment.score >= 50 && totalSales >= 100; // Minimum requirements for tuckshops
+
       // Calculate max loan amount (based on monthly sales)
       const maxAmount = Math.min(monthlyAverage * 3, 50000); // Max 3x monthly sales or $50k
-      
+
       // Interest rate based on risk score
       const interestRate = Math.max(5, Math.min(25, 30 - (riskAssessment.score / 4)));
 
@@ -129,9 +129,9 @@ class LoanEngine {
         maxAmount: maxAmount.toString(),
         interestRate: Math.round(interestRate * 100) / 100,
         riskScore: riskAssessment.score,
-        reason: isEligible 
+        reason: isEligible
           ? `Based on your sales performance and ${riskAssessment.score}/100 risk score, you qualify for business financing.`
-          : riskAssessment.score < 60 
+          : riskAssessment.score < 60
             ? `Your current risk score of ${riskAssessment.score}/100 needs improvement. Focus on consistent sales and payment history.`
             : 'Insufficient sales history. Build your transaction volume to qualify for loans.',
         salesHistory: {
@@ -191,7 +191,7 @@ class LoanEngine {
 
     const completedLoans = loans.filter(l => l.status === 'completed');
     const defaultedLoans = loans.filter(l => l.status === 'defaulted');
-    
+
     if (defaultedLoans.length > 0) {
       const defaultRate = defaultedLoans.length / loans.length;
       if (defaultRate >= 0.3) return 0;   // 30%+ default rate
@@ -234,7 +234,7 @@ class LoanEngine {
   calculateInterestRate(riskScore: number): number {
     // Base rate + risk premium
     const baseRate = 0.15; // 15% annual base rate
-    
+
     if (riskScore >= 80) return baseRate; // Lowest risk
     if (riskScore >= 70) return baseRate + 0.05; // 20%
     if (riskScore >= 60) return baseRate + 0.10; // 25%
@@ -252,7 +252,7 @@ class LoanEngine {
     // Base loan amount on monthly sales and risk score
     const baseAmount = avgMonthlySales * 0.5; // 50% of monthly sales
     const riskMultiplier = riskScore / 100;
-    
+
     return Math.min(baseAmount * riskMultiplier, 100000); // Max $1000
   }
 
@@ -264,7 +264,7 @@ class LoanEngine {
     // Get today's transactions for the shop
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    
+
     const { transactions } = await storage.getShopTransactions(shopId, 1, 100);
     const todayTransactions = transactions.filter(t => {
       const txDate = new Date(t.createdAt);
@@ -273,7 +273,7 @@ class LoanEngine {
     });
 
     const todayRevenue = todayTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
-    
+
     // Calculate repayment percentage (e.g., 10% of daily revenue)
     const repaymentPercentage = 0.10;
     const availableForRepayment = todayRevenue * repaymentPercentage;
@@ -282,7 +282,7 @@ class LoanEngine {
 
     // Process repayments for active loans (oldest first)
     let remainingAmount = availableForRepayment;
-    
+
     for (const loan of activeLoans.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())) {
       if (remainingAmount <= 0) break;
 
@@ -301,7 +301,7 @@ class LoanEngine {
         // Update loan
         const newRepaidAmount = Number(loan.repaidAmount) + repaymentAmount;
         const newStatus = newRepaidAmount >= Number(loan.totalAmount) ? 'completed' : 'repaying';
-        
+
         await storage.updateLoan(loan.id, {
           repaidAmount: newRepaidAmount.toString(),
           status: newStatus as any
