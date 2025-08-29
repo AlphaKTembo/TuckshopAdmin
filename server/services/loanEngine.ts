@@ -77,49 +77,26 @@ class LoanEngine {
         throw new Error('Shop not found');
       }
 
-      // Get transaction data for sales analysis
+      // Get transaction data for sales analysis (last 2 weeks)
       const { transactions } = await storage.getShopTransactions(shopId, 1, 1000);
       const completedTransactions = transactions.filter(t => t.status === 'completed');
 
-      // Calculate sales metrics
-      const totalSales = completedTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
-      const monthlyAverage = totalSales / 6; // Assuming 6 months of data
+      // Calculate last 2 weeks sales
+      const twoWeeksAgo = new Date();
+      twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
 
-      // Calculate consistency (coefficient of variation)
-      const monthlySales = [];
-      for (let i = 0; i < 6; i++) {
-        const monthStart = new Date();
-        monthStart.setMonth(monthStart.getMonth() - i);
-        monthStart.setDate(1);
+      const last2WeeksTransactions = completedTransactions.filter(t => {
+        const date = new Date(t.createdAt);
+        return date >= twoWeeksAgo;
+      });
 
-        const monthEnd = new Date(monthStart);
-        monthEnd.setMonth(monthEnd.getMonth() + 1);
-
-        const monthSales = completedTransactions
-          .filter(t => {
-            const date = new Date(t.createdAt);
-            return date >= monthStart && date < monthEnd;
-          })
-          .reduce((sum, t) => sum + Number(t.amount), 0);
-
-        monthlySales.push(monthSales);
-      }
-
-      const avgMonthlySales = monthlySales.reduce((a, b) => a + b, 0) / monthlySales.length;
-      const variance = monthlySales.reduce((sum, sales) => sum + Math.pow(sales - avgMonthlySales, 2), 0) / monthlySales.length;
-      const stdDev = Math.sqrt(variance);
-      const consistency = avgMonthlySales > 0 ? Math.max(0, 100 - (stdDev / avgMonthlySales * 100)) : 0;
-
-      // Calculate growth trend
-      const recentSales = monthlySales.slice(0, 3).reduce((a, b) => a + b, 0) / 3;
-      const olderSales = monthlySales.slice(3, 6).reduce((a, b) => a + b, 0) / 3;
-      const growthTrend = olderSales > 0 ? ((recentSales - olderSales) / olderSales) * 100 : 0;
+      const last2WeeksSales = last2WeeksTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
 
       // Determine eligibility - lower threshold for tuckshops
-      const isEligible = riskAssessment.score >= 50 && totalSales >= 100; // Minimum requirements for tuckshops
+      const isEligible = riskAssessment.score >= 50 && last2WeeksSales >= 50; // Minimum $50 in last 2 weeks
 
-      // Calculate max loan amount (based on monthly sales)
-      const maxAmount = Math.min(monthlyAverage * 3, 50000); // Max 3x monthly sales or $50k
+      // Calculate max loan amount (75% of last 2 weeks sales)
+      const maxAmount = Math.min(last2WeeksSales * 0.75, 5000); // Max 75% of 2-week sales or $5k
 
       // Interest rate based on risk score
       const interestRate = Math.max(5, Math.min(25, 30 - (riskAssessment.score / 4)));
@@ -130,17 +107,20 @@ class LoanEngine {
         interestRate: Math.round(interestRate * 100) / 100,
         riskScore: riskAssessment.score,
         reason: isEligible
-          ? `Based on your sales performance and ${riskAssessment.score}/100 risk score, you qualify for business financing.`
-          : riskAssessment.score < 60
+          ? `Based on your last 2 weeks sales of $${last2WeeksSales.toFixed(2)} and ${riskAssessment.score}/100 risk score, you qualify for up to 75% of your recent sales as a loan.`
+          : riskAssessment.score < 50
             ? `Your current risk score of ${riskAssessment.score}/100 needs improvement. Focus on consistent sales and payment history.`
-            : 'Insufficient sales history. Build your transaction volume to qualify for loans.',
+            : last2WeeksSales < 50
+              ? `You need at least $50 in sales over the last 2 weeks to qualify. Current 2-week sales: $${last2WeeksSales.toFixed(2)}`
+              : 'Build your sales history to qualify for loans.',
         salesHistory: {
-          averageMonthlySales: monthlyAverage.toString(),
-          salesConsistency: Math.round(consistency),
-          growthTrend: Math.round(growthTrend * 100) / 100
+          averageMonthlySales: last2WeeksSales.toString(), // Using 2-week sales for display
+          salesConsistency: 0, // Simplified for 2-week period
+          growthTrend: 0 // Simplified for 2-week period
         }
       };
     } catch (error) {
+      console.error('Loan eligibility assessment error:', error);
       // Return a default response if assessment fails
       return {
         isEligible: false,
