@@ -13,7 +13,6 @@ import {
   User,
   Menu,
   X,
-  Building2,
   Receipt,
   Package
 } from "lucide-react";
@@ -29,11 +28,6 @@ const navigation = [
     name: "Shops",
     href: "/shops",
     icon: Store,
-  },
-  {
-    name: "Branches",
-    href: "/branches",
-    icon: Building2,
   },
   {
     name: "Loans",
@@ -84,12 +78,9 @@ export function Sidebar() {
   
   // Filter navigation based on user role
   const filteredNavigation = navigation.filter(item => {
-    if (user?.role === 'business_owner' || user?.role === 'shop_owner') {
-      // Business/shop owners can access their dashboard, branches, loans, transactions, products, expenses, and airtime/data
-      return ['Dashboard', 'Branches', 'Loans', 'Transactions', 'Products', 'Expenses', 'Airtime/Data'].includes(item.name);
-    } else if (user?.role === 'branch_manager' || user?.role === 'cashier') {
-      // Branch staff can access sales operations, transactions, products, and expenses
-      return ['Dashboard', 'Transactions', 'Products', 'Expenses'].includes(item.name);
+    if (user?.role === 'shop_owner') {
+      // Shop owners can access their dashboard, loans, transactions, products, expenses, and airtime/data
+      return ['Dashboard', 'Loans', 'Transactions', 'Products', 'Expenses', 'Airtime/Data'].includes(item.name);
     } else if (user?.role === 'admin') {
       // Admins focus on system oversight: shops management, user management, analytics, and settings
       return ['Dashboard', 'Shops', 'Loans', 'Users', 'Analytics', 'Settings'].includes(item.name);

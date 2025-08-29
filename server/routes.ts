@@ -197,33 +197,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
 
-  // Get specific branch details
-  app.get("/api/branches/:id", authenticateToken, async (req, res) => {
-    try {
-      const branchId = req.params.id;
-      const userId = req.user!.userId;
-      const userRole = req.user!.role;
-      
-      const branch = await storage.getBranchById(branchId);
-      if (!branch) {
-        return res.status(404).json({ message: "Branch not found" });
-      }
-      
-      // Check permissions
-      if (userRole !== 'admin') {
-        const userShops = await storage.getShopsByOwner(userId);
-        const hasAccess = userShops.some(shop => shop.id === branch.shopId);
-        if (!hasAccess && branch.managerId !== userId) {
-          return res.status(403).json({ message: "Access denied" });
-        }
-      }
-      
-      res.json(branch);
-    } catch (error) {
-      console.error("Error fetching branch:", error);
-      res.status(500).json({ message: "Internal server error" });
-    }
-  });
 
   // Create new branch (shop owners and admins) with auto-generated credentials
   app.post("/api/branches", authenticateToken, async (req, res) => {
@@ -1242,27 +1215,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.user!.userId;
       const userRole = req.user!.role;
       
-      if (!['business_owner', 'branch_manager', 'cashier'].includes(userRole)) {
+      if (!['shop_owner'].includes(userRole)) {
         return res.status(403).json({ message: "Access denied" });
       }
 
-      let shopId;
-      
-      if (userRole === 'branch_manager' || userRole === 'cashier') {
-        // For branch staff, find their branch and get the shop
-        const branches = await storage.getBranchesByManager(userId);
-        if (branches.length === 0) {
-          return res.status(404).json({ message: "No branch found for user" });
-        }
-        shopId = branches[0].shopId;
-      } else if (userRole === 'business_owner') {
-        // For business owners, get their own shop
-        const shops = await storage.getShopsByOwner(userId);
-        if (shops.length === 0) {
-          return res.status(404).json({ message: "No shop found for user" });
-        }
-        shopId = shops[0].id;
+      // For shop owners, get their own shop
+      const shops = await storage.getShopsByOwner(userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found for user" });
       }
+      const shopId = shops[0].id;
+      const shop = shops[0];
       
       const transactions = await storage.getShopTransactions(shopId, 1, 1000);
       
@@ -1342,25 +1305,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.user!.userId;
       const userRole = req.user!.role;
       
-      let shopId;
-      
-      if (userRole === 'branch_manager' || userRole === 'cashier') {
-        // For branch staff, find their branch and get the shop
-        const branches = await storage.getBranchesByManager(userId);
-        if (branches.length === 0) {
-          return res.status(404).json({ message: "No branch found for user" });
-        }
-        shopId = branches[0].shopId;
-      } else if (userRole === 'business_owner') {
-        // For business owners, get their own shop
-        const shops = await storage.getShopsByOwner(userId);
-        if (shops.length === 0) {
-          return res.status(404).json({ message: "No shop found for user" });
-        }
-        shopId = shops[0].id;
-      } else {
+      if (userRole !== 'shop_owner') {
         return res.status(403).json({ message: "Access denied" });
       }
+      
+      // For shop owners, get their own shop
+      const shops = await storage.getShopsByOwner(userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found for user" });
+      }
+      const shopId = shops[0].id;
 
       const products = await storage.getShopProducts(shopId);
       res.json(products);
