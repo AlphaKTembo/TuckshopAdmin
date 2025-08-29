@@ -92,8 +92,8 @@ class LoanEngine {
 
       const last2WeeksSales = last2WeeksTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
 
-      // Determine eligibility - lower threshold for tuckshops
-      const isEligible = riskAssessment.score >= 50 && last2WeeksSales >= 50; // Minimum $50 in last 2 weeks
+      // Determine eligibility - simplified for tuckshops, only based on sales
+      const isEligible = last2WeeksSales >= 50; // Minimum $50 in last 2 weeks
 
       // Calculate max loan amount (75% of last 2 weeks sales)
       const maxAmount = Math.min(last2WeeksSales * 0.75, 5000); // Max 75% of 2-week sales or $5k
