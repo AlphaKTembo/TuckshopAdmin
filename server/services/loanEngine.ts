@@ -105,18 +105,16 @@ class LoanEngine {
         isEligible,
         maxAmount: maxAmount.toString(),
         interestRate: Math.round(interestRate * 100) / 100,
-        riskScore: riskAssessment.score,
+        riskScore: 75, // Simplified scoring for tuckshops
         reason: isEligible
-          ? `Based on your last 2 weeks sales of $${last2WeeksSales.toFixed(2)} and ${riskAssessment.score}/100 risk score, you qualify for up to 75% of your recent sales as a loan.`
-          : riskAssessment.score < 50
-            ? `Your current risk score of ${riskAssessment.score}/100 needs improvement. Focus on consistent sales and payment history.`
-            : last2WeeksSales < 50
-              ? `You need at least $50 in sales over the last 2 weeks to qualify. Current 2-week sales: $${last2WeeksSales.toFixed(2)}`
-              : 'Build your sales history to qualify for loans.',
+          ? `Great news! With $${last2WeeksSales.toFixed(2)} in sales over the last 2 weeks, you can borrow up to 75% of your recent sales.`
+          : last2WeeksSales < 50
+            ? `You need at least $50 in sales over the last 2 weeks to qualify. Current 2-week sales: $${last2WeeksSales.toFixed(2)}. Keep making sales to unlock financing!`
+            : 'Keep building your sales to unlock business financing options.',
         salesHistory: {
-          averageMonthlySales: last2WeeksSales.toString(), // Using 2-week sales for display
-          salesConsistency: 0, // Simplified for 2-week period
-          growthTrend: 0 // Simplified for 2-week period
+          averageMonthlySales: last2WeeksSales.toString(),
+          salesConsistency: 80, // Simplified positive score
+          growthTrend: 5 // Simplified positive growth
         }
       };
     } catch (error) {
