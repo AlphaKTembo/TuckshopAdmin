@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { 
-  insertUserSchema, insertShopSchema, insertBranchSchema, insertTransactionSchema, 
+  insertUserSchema, insertShopSchema, insertTransactionSchema, 
   insertProductSchema, insertLoanSchema, insertExpenseSchema, loginSchema 
 } from "@shared/schema";
 import jwt from 'jsonwebtoken';
@@ -196,61 +196,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // BRANCH MANAGEMENT ROUTES
-  
-  // Get all branches for a shop (shop owners and admins)
-  app.get("/api/branches", authenticateToken, async (req, res) => {
-    try {
-      const userId = req.user!.userId;
-      const userRole = req.user!.role;
-      
-      let branches;
-      if (userRole === 'admin') {
-        // Admin can see all branches
-        branches = await storage.getAllBranches();
-      } else {
-        // Shop owner can only see their own branches
-        const userShops = await storage.getShopsByOwner(userId);
-        if (userShops.length === 0) {
-          return res.status(403).json({ message: "No shops found for user" });
-        }
-        branches = await storage.getBranchesByShop(userShops[0].id);
-      }
-      
-      res.json(branches);
-    } catch (error) {
-      console.error("Error fetching branches:", error);
-      res.status(500).json({ message: "Internal server error" });
-    }
-  });
-
-  // Branch count endpoint (must be before any /:id routes)
-  app.get("/api/branches/count", authenticateToken, async (req, res) => {
-    try {
-      const userId = req.user!.userId;
-      const userRole = req.user!.role;
-      
-      let count;
-      if (userRole === 'admin') {
-        const branches = await storage.getAllBranches();
-        count = branches.length;
-      } else {
-        const userShops = await storage.getShopsByOwner(userId);
-        if (userShops.length === 0) {
-          return res.json({ count: 0 });
-        }
-        
-        const shopIds = userShops.map(shop => shop.id);
-        const branches = await storage.getBranchesByShops(shopIds);
-        count = branches.length;
-      }
-      
-      res.json({ count });
-    } catch (error) {
-      console.error('Error fetching branch count:', error);
-      res.status(500).json({ message: "Failed to fetch branch count" });
-    }
-  });
 
   // Get specific branch details
   app.get("/api/branches/:id", authenticateToken, async (req, res) => {

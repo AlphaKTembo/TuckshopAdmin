@@ -1,7 +1,7 @@
 import { 
-  users, shops, branches, transactions, products, saleItems, loans, loanRepayments, 
+  users, shops, transactions, products, saleItems, loans, loanRepayments, 
   mobileMoneyConfigs, systemSettings, expenses,
-  type User, type InsertUser, type Shop, type InsertShop, type Branch, type InsertBranch,
+  type User, type InsertUser, type Shop, type InsertShop,
   type Transaction, type InsertTransaction, type Product, type InsertProduct,
   type SaleItem, type InsertSaleItem, type Loan, type InsertLoan,
   type LoanRepayment, type InsertLoanRepayment, type MobileMoneyConfig, 
@@ -26,18 +26,6 @@ export interface IStorage {
   createShop(shop: InsertShop): Promise<Shop>;
   updateShop(id: string, updates: Partial<InsertShop>): Promise<Shop>;
 
-  // Branch management
-  getBranch(id: string): Promise<Branch | undefined>;
-  getBranchById(id: string): Promise<Branch | undefined>;
-  getAllBranches(): Promise<Branch[]>;
-  getBranchesByShop(shopId: string): Promise<Branch[]>;
-  getBranchesByShops(shopIds: string[]): Promise<Branch[]>;
-  getBranchesByManager(managerId: string): Promise<Branch[]>;
-  createBranch(branch: InsertBranch): Promise<Branch>;
-  updateBranch(id: string, updates: Partial<InsertBranch>): Promise<Branch>;
-  deleteBranch(id: string): Promise<void>;
-  getBranchAnalytics(branchId: string): Promise<any>;
-  getBranchTransactions(branchId: string): Promise<Transaction[]>;
   
   // Transaction management
   getTransaction(id: string): Promise<Transaction | undefined>;
@@ -49,7 +37,6 @@ export interface IStorage {
   // Product management
   getProduct(id: string): Promise<Product | undefined>;
   getShopProducts(shopId: string): Promise<Product[]>;
-  getBranchProducts(branchId: string): Promise<Product[]>;
   createProduct(product: InsertProduct): Promise<Product>;
   updateProduct(id: string, updates: Partial<InsertProduct>): Promise<Product>;
   deleteProduct(id: string): Promise<void>;
@@ -61,7 +48,6 @@ export interface IStorage {
   // Expense management
   getExpense(id: string): Promise<Expense | undefined>;
   getShopExpenses(shopId: string, page?: number, limit?: number): Promise<{ expenses: Expense[], total: number }>;
-  getBranchExpenses(branchId: string, page?: number, limit?: number): Promise<{ expenses: Expense[], total: number }>;
   createExpense(expense: InsertExpense): Promise<Expense>;
   updateExpense(id: string, updates: Partial<InsertExpense>): Promise<Expense>;
   deleteExpense(id: string): Promise<void>;
