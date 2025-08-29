@@ -79,8 +79,8 @@ export function Sidebar() {
   // Filter navigation based on user role
   const filteredNavigation = navigation.filter(item => {
     if (user?.role === 'shop_owner' || user?.role === 'business_owner') {
-      // Shop owners can access their dashboard, transactions, and products
-      return ['Dashboard', 'Transactions', 'Products'].includes(item.name);
+      // Shop owners can access their dashboard, transactions, products, and loans
+      return ['Dashboard', 'Transactions', 'Products', 'Loans'].includes(item.name);
     } else if (user?.role === 'admin') {
       // Admins focus on system oversight: shops management, user management, analytics, and settings
       return ['Dashboard', 'Shops', 'Loans', 'Users', 'Analytics', 'Settings'].includes(item.name);
