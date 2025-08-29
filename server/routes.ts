@@ -946,6 +946,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.put("/api/products/:id", authenticateToken, async (req, res) => {
+    try {
+      if (!['business_owner', 'shop_owner'].includes(req.user?.role || '')) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Get shop owned by user
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: "No shop found" });
+      }
+      
+      const shop = shops[0];
+      
+      // Verify product belongs to shop
+      const product = await storage.getProduct(req.params.id);
+      if (!product || product.shopId !== shop.id) {
+        return res.status(404).json({ message: "Product not found" });
+      }
+
+      const updates = insertProductSchema.partial().parse(req.body);
+      const updatedProduct = await storage.updateProduct(req.params.id, updates);
+      res.json(updatedProduct);
+    } catch (error) {
+      console.error("Error updating product:", error);
+      res.status(400).json({ message: "Invalid product data" });
+    }
+  });
+
   app.delete("/api/products/:id", authenticateToken, async (req, res) => {
     try {
       if (!['business_owner', 'shop_owner'].includes(req.user?.role || '')) {
