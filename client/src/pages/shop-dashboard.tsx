@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
@@ -774,19 +775,18 @@ export default function ShopDashboard() {
                       <>
                         <div className="space-y-4">
                           <div>
-                            <label className="text-sm font-medium">Loan Amount</label>
-                            <Select>
-                              <SelectTrigger>
-                                <SelectValue placeholder="Select amount" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="25">25% of eligible amount</SelectItem>
-                                <SelectItem value="50">50% of eligible amount</SelectItem>
-                                <SelectItem value="75">75% of eligible amount</SelectItem>
-                                <SelectItem value="100">Maximum eligible amount</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
+                            <label className="text-sm font-medium">Loan Amount ($)</label>
+                            <Input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              max={parseFloat(loanEligibility.maxAmount)}
+                              placeholder="Enter amount"
+                            />
+                            <div className="text-xs text-muted-foreground mt-1">
+                              Maximum: {formatCurrency(loanEligibility.maxAmount)} (75% of your last 2 weeks sales)
+                            </div>
+                          </div></div>
 
                           <div>
                             <label className="text-sm font-medium">Loan Purpose</label>
