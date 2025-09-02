@@ -12,6 +12,8 @@ export const shopStatusEnum = pgEnum('shop_status', ['pending_kyc', 'active', 's
 export const paymentMethodEnum = pgEnum('payment_method', ['cash', 'mobile_money', 'card', 'credit']);
 export const mobileOperatorEnum = pgEnum('mobile_operator', ['ecocash', 'onemoney', 'airtel_money', 'mtn_mobile_money']);
 export const expenseTypeEnum = pgEnum('expense_type', ['rent', 'utilities', 'inventory', 'salaries', 'marketing', 'maintenance', 'transport', 'supplies', 'other']);
+export const riskCohortEnum = pgEnum('risk_cohort', ['A', 'B', 'C', 'D']);
+export const kycLevelEnum = pgEnum('kyc_level', ['basic', 'intermediate', 'advanced']);
 
 // Users table
 export const users = pgTable("users", {
@@ -42,6 +44,10 @@ export const shops = pgTable("shops", {
   kycDocuments: jsonb("kyc_documents"),
   businessLicense: text("business_license"),
   taxId: text("tax_id"),
+  kycLevel: kycLevelEnum("kyc_level").default('basic'),
+  riskCohort: riskCohortEnum("risk_cohort"),
+  riskScore: decimal("risk_score", { precision: 5, scale: 2 }),
+  businessTenure: integer("business_tenure").default(0), // months in business
   commission: decimal("commission", { precision: 5, scale: 4 }).default('0.0250'), // 2.5% default
   creditLimit: decimal("credit_limit", { precision: 15, scale: 2 }).default('0.00'),
   currentDebt: decimal("current_debt", { precision: 15, scale: 2 }).default('0.00'),
@@ -132,6 +138,14 @@ export const loans = pgTable("loans", {
   totalAmount: decimal("total_amount", { precision: 15, scale: 2 }).notNull(), // Principal + interest
   riskScore: decimal("risk_score", { precision: 5, scale: 2 }),
   repaymentSource: text("repayment_source").default('auto_deduction'), // auto_deduction, manual
+  cohortAtApplication: riskCohortEnum("cohort_at_application"),
+  requestedAmount: decimal("requested_amount", { precision: 15, scale: 2 }).notNull(),
+  approvedAmount: decimal("approved_amount", { precision: 15, scale: 2 }),
+  rejectionReason: text("rejection_reason"),
+  decisionFactors: jsonb("decision_factors"), // Store reasoning for decision
+  salesLast14Days: decimal("sales_last_14_days", { precision: 15, scale: 2 }),
+  salesLast30Days: decimal("sales_last_30_days", { precision: 15, scale: 2 }),
+  purpose: text("purpose"),
   notes: text("notes"),
   createdAt: timestamp("created_at").default(sql`now()`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
@@ -172,6 +186,47 @@ export const systemSettings = pgTable("system_settings", {
   updatedBy: varchar("updated_by").references(() => users.id),
   createdAt: timestamp("created_at").default(sql`now()`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
+});
+
+// Cohort policies for risk-based lending
+export const cohortPolicies = pgTable("cohort_policies", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  cohort: riskCohortEnum("cohort").notNull().unique(),
+  name: text("name").notNull(), // "Prime", "Good", "Fair", "High Risk"
+  description: text("description"),
+  minRiskScore: decimal("min_risk_score", { precision: 5, scale: 2 }).notNull(),
+  maxRiskScore: decimal("max_risk_score", { precision: 5, scale: 2 }).notNull(),
+  approvalRate: decimal("approval_rate", { precision: 5, scale: 4 }).notNull(), // 0.0 to 1.0
+  maxLoanMultiplier: decimal("max_loan_multiplier", { precision: 5, scale: 2 }).notNull(), // Multiple of revenue
+  maxAbsoluteLoanLimit: decimal("max_absolute_loan_limit", { precision: 15, scale: 2 }),
+  interestRateMin: decimal("interest_rate_min", { precision: 5, scale: 4 }).notNull(),
+  interestRateMax: decimal("interest_rate_max", { precision: 5, scale: 4 }).notNull(),
+  termDaysMin: integer("term_days_min").notNull(),
+  termDaysMax: integer("term_days_max").notNull(),
+  requiredKycLevel: kycLevelEnum("required_kyc_level").notNull(),
+  minBusinessTenure: integer("min_business_tenure").default(0), // months
+  requiresCollateral: boolean("requires_collateral").default(false),
+  autoApprovalEnabled: boolean("auto_approval_enabled").default(false),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
+});
+
+// Risk assessment logs for auditing
+export const riskAssessments = pgTable("risk_assessments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  shopId: varchar("shop_id").notNull().references(() => shops.id, { onDelete: 'cascade' }),
+  loanId: varchar("loan_id").references(() => loans.id, { onDelete: 'cascade' }),
+  riskScore: decimal("risk_score", { precision: 5, scale: 2 }).notNull(),
+  cohortAssigned: riskCohortEnum("cohort_assigned").notNull(),
+  factors: jsonb("factors").notNull(), // Detailed breakdown of score factors
+  salesLast14Days: decimal("sales_last_14_days", { precision: 15, scale: 2 }),
+  salesLast30Days: decimal("sales_last_30_days", { precision: 15, scale: 2 }),
+  salesStability: decimal("sales_stability", { precision: 5, scale: 2 }),
+  repaymentHistory: jsonb("repayment_history"), // Previous loan performance
+  assessmentType: text("assessment_type").notNull(), // 'loan_application', 'periodic_review', 'manual_assessment'
+  assessedBy: varchar("assessed_by").references(() => users.id),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull()
 });
 
 // Relations
@@ -252,6 +307,17 @@ export const syncQueueRelations = relations(syncQueue, ({ one }) => ({
   shop: one(shops, { fields: [syncQueue.shopId], references: [shops.id] }),
 }));
 
+export const cohortPoliciesRelations = relations(cohortPolicies, ({ many }) => ({
+  riskAssessments: many(riskAssessments),
+}));
+
+export const riskAssessmentsRelations = relations(riskAssessments, ({ one }) => ({
+  shop: one(shops, { fields: [riskAssessments.shopId], references: [shops.id] }),
+  loan: one(loans, { fields: [riskAssessments.loanId], references: [loans.id] }),
+  assessedByUser: one(users, { fields: [riskAssessments.assessedBy], references: [users.id] }),
+  cohortPolicy: one(cohortPolicies, { fields: [riskAssessments.cohortAssigned], references: [cohortPolicies.cohort] }),
+}));
+
 // Insert schemas
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertShopSchema = createInsertSchema(shops).omit({ id: true, createdAt: true, updatedAt: true });
@@ -265,6 +331,8 @@ export const insertMobileMoneyConfigSchema = createInsertSchema(mobileMoneyConfi
 export const insertSystemSettingSchema = createInsertSchema(systemSettings).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertMarketConfigSchema = createInsertSchema(marketConfigs).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertSyncQueueSchema = createInsertSchema(syncQueue).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertCohortPolicySchema = createInsertSchema(cohortPolicies).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertRiskAssessmentSchema = createInsertSchema(riskAssessments).omit({ id: true, createdAt: true });
 
 // Types
 export type InsertUser = z.infer<typeof insertUserSchema>;
@@ -291,6 +359,10 @@ export type InsertMarketConfig = z.infer<typeof insertMarketConfigSchema>;
 export type MarketConfig = typeof marketConfigs.$inferSelect;
 export type InsertSyncQueue = z.infer<typeof insertSyncQueueSchema>;
 export type SyncQueue = typeof syncQueue.$inferSelect;
+export type InsertCohortPolicy = z.infer<typeof insertCohortPolicySchema>;
+export type CohortPolicy = typeof cohortPolicies.$inferSelect;
+export type InsertRiskAssessment = z.infer<typeof insertRiskAssessmentSchema>;
+export type RiskAssessment = typeof riskAssessments.$inferSelect;
 
 // Additional schemas for auth
 export const loginSchema = z.object({

@@ -1,12 +1,13 @@
 import {
   users, shops, transactions, products, saleItems, loans, loanRepayments,
-  mobileMoneyConfigs, systemSettings, expenses,
+  mobileMoneyConfigs, systemSettings, expenses, cohortPolicies, riskAssessments,
   type User, type InsertUser, type Shop, type InsertShop,
   type Transaction, type InsertTransaction, type Product, type InsertProduct,
   type SaleItem, type InsertSaleItem, type Loan, type InsertLoan,
   type LoanRepayment, type InsertLoanRepayment, type MobileMoneyConfig,
   type InsertMobileMoneyConfig, type SystemSetting, type InsertSystemSetting,
-  type Expense, type InsertExpense
+  type Expense, type InsertExpense, type CohortPolicy, type InsertCohortPolicy,
+  type RiskAssessment, type InsertRiskAssessment
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, and, gte, lte, sum, count, avg, sql, or, like, asc, inArray } from "drizzle-orm";
@@ -76,6 +77,25 @@ export interface IStorage {
   getAllSystemSettings(): Promise<SystemSetting[]>;
   createSystemSetting(setting: InsertSystemSetting): Promise<SystemSetting>;
   updateSystemSetting(key: string, value: string, updatedBy?: string): Promise<SystemSetting>;
+
+  // Cohort policy management
+  getCohortPolicy(cohort: string): Promise<CohortPolicy | undefined>;
+  getAllCohortPolicies(): Promise<CohortPolicy[]>;
+  createCohortPolicy(policy: InsertCohortPolicy): Promise<CohortPolicy>;
+  updateCohortPolicy(id: string, updates: Partial<InsertCohortPolicy>): Promise<CohortPolicy>;
+  deleteCohortPolicy(id: string): Promise<void>;
+
+  // Risk assessment management
+  createRiskAssessment(assessment: InsertRiskAssessment): Promise<RiskAssessment>;
+  getShopRiskAssessments(shopId: string): Promise<RiskAssessment[]>;
+  getLatestRiskAssessment(shopId: string): Promise<RiskAssessment | undefined>;
+  getLoanRiskAssessment(loanId: string): Promise<RiskAssessment | undefined>;
+
+  // Sales analytics for risk assessment
+  getShopSalesLast14Days(shopId: string): Promise<number>;
+  getShopSalesLast30Days(shopId: string): Promise<number>;
+  getShopSalesStability(shopId: string, days: number): Promise<number>;
+  getShopRepaymentHistory(shopId: string): Promise<{ totalLoans: number; repaidOnTime: number; averageRepaymentDays: number }>;
 
   // Analytics and reporting
   getDashboardMetrics(): Promise<{
@@ -657,6 +677,178 @@ export class DatabaseStorage implements IStorage {
         )
       )
       .orderBy(desc(expenses.date));
+  }
+
+  // Cohort policy management
+  async getCohortPolicy(cohort: string): Promise<CohortPolicy | undefined> {
+    const [policy] = await db.select().from(cohortPolicies).where(eq(cohortPolicies.cohort, cohort as any));
+    return policy || undefined;
+  }
+
+  async getAllCohortPolicies(): Promise<CohortPolicy[]> {
+    return await db.select().from(cohortPolicies).orderBy(asc(cohortPolicies.cohort));
+  }
+
+  async createCohortPolicy(insertPolicy: InsertCohortPolicy): Promise<CohortPolicy> {
+    const [policy] = await db.insert(cohortPolicies).values({
+      ...insertPolicy,
+      updatedAt: new Date()
+    }).returning();
+    return policy;
+  }
+
+  async updateCohortPolicy(id: string, updates: Partial<InsertCohortPolicy>): Promise<CohortPolicy> {
+    const [policy] = await db.update(cohortPolicies)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(cohortPolicies.id, id))
+      .returning();
+    return policy;
+  }
+
+  async deleteCohortPolicy(id: string): Promise<void> {
+    await db.delete(cohortPolicies).where(eq(cohortPolicies.id, id));
+  }
+
+  // Risk assessment management
+  async createRiskAssessment(insertAssessment: InsertRiskAssessment): Promise<RiskAssessment> {
+    const [assessment] = await db.insert(riskAssessments).values(insertAssessment).returning();
+    return assessment;
+  }
+
+  async getShopRiskAssessments(shopId: string): Promise<RiskAssessment[]> {
+    return await db.select().from(riskAssessments)
+      .where(eq(riskAssessments.shopId, shopId))
+      .orderBy(desc(riskAssessments.createdAt));
+  }
+
+  async getLatestRiskAssessment(shopId: string): Promise<RiskAssessment | undefined> {
+    const [assessment] = await db.select().from(riskAssessments)
+      .where(eq(riskAssessments.shopId, shopId))
+      .orderBy(desc(riskAssessments.createdAt))
+      .limit(1);
+    return assessment || undefined;
+  }
+
+  async getLoanRiskAssessment(loanId: string): Promise<RiskAssessment | undefined> {
+    const [assessment] = await db.select().from(riskAssessments)
+      .where(eq(riskAssessments.loanId, loanId))
+      .limit(1);
+    return assessment || undefined;
+  }
+
+  // Sales analytics for risk assessment
+  async getShopSalesLast14Days(shopId: string): Promise<number> {
+    const fourteenDaysAgo = new Date();
+    fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
+
+    const result = await db.select({ 
+      total: sum(transactions.amount) 
+    })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.shopId, shopId),
+        eq(transactions.status, 'completed'),
+        gte(transactions.createdAt, fourteenDaysAgo)
+      )
+    );
+
+    return Number(result[0]?.total || 0);
+  }
+
+  async getShopSalesLast30Days(shopId: string): Promise<number> {
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+    const result = await db.select({ 
+      total: sum(transactions.amount) 
+    })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.shopId, shopId),
+        eq(transactions.status, 'completed'),
+        gte(transactions.createdAt, thirtyDaysAgo)
+      )
+    );
+
+    return Number(result[0]?.total || 0);
+  }
+
+  async getShopSalesStability(shopId: string, days: number = 30): Promise<number> {
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - days);
+
+    // Get daily sales for the period
+    const dailySales = await db.select({
+      date: sql<string>`date(${transactions.createdAt})`,
+      total: sum(transactions.amount)
+    })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.shopId, shopId),
+        eq(transactions.status, 'completed'),
+        gte(transactions.createdAt, startDate)
+      )
+    )
+    .groupBy(sql`date(${transactions.createdAt})`)
+    .orderBy(sql`date(${transactions.createdAt})`);
+
+    if (dailySales.length < 7) return 0; // Not enough data
+
+    const amounts = dailySales.map(d => Number(d.total || 0));
+    const average = amounts.reduce((sum, val) => sum + val, 0) / amounts.length;
+    
+    // Calculate coefficient of variation (lower = more stable)
+    const variance = amounts.reduce((sum, val) => sum + Math.pow(val - average, 2), 0) / amounts.length;
+    const stdDev = Math.sqrt(variance);
+    const coefficientOfVariation = average > 0 ? (stdDev / average) : 1;
+    
+    // Convert to stability score (0-100, higher = more stable)
+    return Math.max(0, Math.min(100, (1 - coefficientOfVariation) * 100));
+  }
+
+  async getShopRepaymentHistory(shopId: string): Promise<{ totalLoans: number; repaidOnTime: number; averageRepaymentDays: number }> {
+    const completedLoans = await db.select({
+      id: loans.id,
+      dueDate: loans.dueDate,
+      status: loans.status,
+      disbursementDate: loans.disbursementDate
+    })
+    .from(loans)
+    .where(
+      and(
+        eq(loans.shopId, shopId),
+        inArray(loans.status, ['completed', 'defaulted'])
+      )
+    );
+
+    const totalLoans = completedLoans.length;
+    let repaidOnTime = 0;
+    let totalRepaymentDays = 0;
+
+    for (const loan of completedLoans) {
+      if (loan.status === 'completed') {
+        repaidOnTime++;
+        
+        // Calculate actual repayment days
+        if (loan.disbursementDate && loan.dueDate) {
+          const repaymentDays = Math.ceil(
+            (loan.dueDate.getTime() - loan.disbursementDate.getTime()) / (1000 * 60 * 60 * 24)
+          );
+          totalRepaymentDays += repaymentDays;
+        }
+      }
+    }
+
+    const averageRepaymentDays = totalLoans > 0 ? totalRepaymentDays / totalLoans : 0;
+
+    return {
+      totalLoans,
+      repaidOnTime,
+      averageRepaymentDays
+    };
   }
 }
 

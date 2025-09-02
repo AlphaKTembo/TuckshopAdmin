@@ -11,6 +11,7 @@ import Branches from "@/pages/branches";
 import BranchDashboard from "@/pages/branch-dashboard";
 import Loans from "@/pages/loans";
 import ShopLoans from "@/pages/shop-loans";
+import CohortManagement from "@/pages/cohort-management";
 import Transactions from "@/pages/transactions";
 import AirtimeData from "@/pages/airtime-data";
 import Expenses from "@/pages/expenses";
@@ -84,6 +85,7 @@ function Router() {
       <Route path="/products" component={() => <ProtectedRoute component={Products} />} />
       <Route path="/users" component={() => <ProtectedRoute component={Users} adminOnly={true} />} />
       <Route path="/analytics" component={() => <ProtectedRoute component={Analytics} adminOnly={true} />} />
+      <Route path="/cohort-management" component={() => <ProtectedRoute component={CohortManagement} adminOnly={true} />} />
       <Route path="/settings" component={() => <ProtectedRoute component={Settings} adminOnly={true} />} />
       <Route component={NotFound} />
     </Switch>

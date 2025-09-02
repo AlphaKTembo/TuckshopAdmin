@@ -14,7 +14,8 @@ import {
   Menu,
   X,
   Receipt,
-  Package
+  Package,
+  Shield
 } from "lucide-react";
 import { useState } from "react";
 
@@ -60,6 +61,11 @@ const navigation = [
     icon: BarChart3,
   },
   {
+    name: "Risk Cohorts",
+    href: "/cohort-management",
+    icon: Shield,
+  },
+  {
     name: "Users",
     href: "/users",
     icon: Users,
@@ -83,7 +89,7 @@ export function Sidebar() {
       return ['Dashboard', 'Transactions', 'Products', 'Loans'].includes(item.name);
     } else if (user?.role === 'admin') {
       // Admins focus on system oversight: shops management, user management, analytics, and settings
-      return ['Dashboard', 'Shops', 'Loans', 'Users', 'Analytics', 'Settings'].includes(item.name);
+      return ['Dashboard', 'Shops', 'Loans', 'Users', 'Analytics', 'Risk Cohorts', 'Settings'].includes(item.name);
     }
     return true;
   });

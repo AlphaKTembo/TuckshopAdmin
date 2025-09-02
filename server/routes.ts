@@ -9,6 +9,8 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
 import { authenticateToken, requireAdmin } from './middleware/auth';
 import { loanEngine } from './services/loanEngine';
+import { riskAssessmentEngine } from './services/riskAssessment';
+import { insertCohortPolicySchema } from '@shared/schema';
 
 // Helper function to generate branch credentials
 function generateBranchCredentials(branchName: string) {
@@ -22,7 +24,99 @@ import { mobileMoneyService } from './services/mobileMoneyService';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
 
+// Initialize default cohort policies on startup
+const initializeCohortPolicies = async () => {
+  try {
+    const existingPolicies = await storage.getAllCohortPolicies();
+    if (existingPolicies.length === 0) {
+      const defaultPolicies = [
+        {
+          cohort: 'A' as const,
+          name: 'Prime',
+          description: 'Lowest risk borrowers with excellent credit and strong sales',
+          minRiskScore: '80.00',
+          maxRiskScore: '100.00',
+          approvalRate: '0.9500', // 95%
+          maxLoanMultiplier: '2.50', // 2.5x monthly revenue
+          maxAbsoluteLoanLimit: '50000.00',
+          interestRateMin: '0.0800', // 8% APR
+          interestRateMax: '0.1200', // 12% APR
+          termDaysMin: 30,
+          termDaysMax: 90,
+          requiredKycLevel: 'intermediate' as const,
+          minBusinessTenure: 6,
+          requiresCollateral: false,
+          autoApprovalEnabled: true
+        },
+        {
+          cohort: 'B' as const,
+          name: 'Good',
+          description: 'Good credit borrowers with solid sales performance',
+          minRiskScore: '65.00',
+          maxRiskScore: '79.99',
+          approvalRate: '0.8500', // 85%
+          maxLoanMultiplier: '2.00',
+          maxAbsoluteLoanLimit: '30000.00',
+          interestRateMin: '0.1200', // 12% APR
+          interestRateMax: '0.1600', // 16% APR
+          termDaysMin: 30,
+          termDaysMax: 60,
+          requiredKycLevel: 'basic' as const,
+          minBusinessTenure: 3,
+          requiresCollateral: false,
+          autoApprovalEnabled: true
+        },
+        {
+          cohort: 'C' as const,
+          name: 'Fair',
+          description: 'Moderate risk borrowers requiring careful assessment',
+          minRiskScore: '45.00',
+          maxRiskScore: '64.99',
+          approvalRate: '0.6500', // 65%
+          maxLoanMultiplier: '1.50',
+          maxAbsoluteLoanLimit: '15000.00',
+          interestRateMin: '0.1600', // 16% APR
+          interestRateMax: '0.2200', // 22% APR
+          termDaysMin: 30,
+          termDaysMax: 45,
+          requiredKycLevel: 'basic' as const,
+          minBusinessTenure: 1,
+          requiresCollateral: false,
+          autoApprovalEnabled: false
+        },
+        {
+          cohort: 'D' as const,
+          name: 'High Risk',
+          description: 'High risk borrowers requiring manual review and collateral',
+          minRiskScore: '0.00',
+          maxRiskScore: '44.99',
+          approvalRate: '0.3500', // 35%
+          maxLoanMultiplier: '1.00',
+          maxAbsoluteLoanLimit: '5000.00',
+          interestRateMin: '0.2200', // 22% APR
+          interestRateMax: '0.3000', // 30% APR
+          termDaysMin: 30,
+          termDaysMax: 30,
+          requiredKycLevel: 'basic' as const,
+          minBusinessTenure: 0,
+          requiresCollateral: true,
+          autoApprovalEnabled: false
+        }
+      ];
+
+      for (const policy of defaultPolicies) {
+        await storage.createCohortPolicy(policy);
+      }
+      console.log('✓ Default cohort policies initialized');
+    }
+  } catch (error) {
+    console.error('Failed to initialize cohort policies:', error);
+  }
+};
+
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Initialize cohort policies on startup
+  initializeCohortPolicies();
   // Authentication routes
   app.post("/api/auth/login", async (req, res) => {
     try {
@@ -2581,6 +2675,161 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error calculating profit analytics:", error);
       res.status(500).json({ message: "Failed to calculate profit analytics" });
+    }
+  });
+
+  // Cohort Policy Management (Admin only)
+  app.get("/api/cohort-policies", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const policies = await storage.getAllCohortPolicies();
+      res.json(policies);
+    } catch (error) {
+      console.error("Error fetching cohort policies:", error);
+      res.status(500).json({ message: "Failed to fetch cohort policies" });
+    }
+  });
+
+  app.post("/api/cohort-policies", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const policyData = insertCohortPolicySchema.parse(req.body);
+      const policy = await storage.createCohortPolicy(policyData);
+      res.status(201).json(policy);
+    } catch (error) {
+      console.error("Error creating cohort policy:", error);
+      res.status(400).json({ message: "Invalid cohort policy data" });
+    }
+  });
+
+  app.put("/api/cohort-policies/:id", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updates = insertCohortPolicySchema.partial().parse(req.body);
+      const policy = await storage.updateCohortPolicy(id, updates);
+      res.json(policy);
+    } catch (error) {
+      console.error("Error updating cohort policy:", error);
+      res.status(400).json({ message: "Invalid cohort policy data" });
+    }
+  });
+
+  app.delete("/api/cohort-policies/:id", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteCohortPolicy(id);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting cohort policy:", error);
+      res.status(500).json({ message: "Failed to delete cohort policy" });
+    }
+  });
+
+  // Risk Assessment API
+  app.post("/api/risk-assessment/:shopId", authenticateToken, requireAdmin, async (req, res) => {
+    try {
+      const { shopId } = req.params;
+      const assessment = await riskAssessmentEngine.assessShopRisk(shopId);
+      
+      // Store the assessment in the database
+      await storage.createRiskAssessment({
+        shopId,
+        riskScore: assessment.riskScore.toString(),
+        cohortAssigned: assessment.cohort,
+        factors: assessment.factors,
+        salesLast14Days: assessment.factors.salesPerformance?.toString() || '0',
+        salesLast30Days: assessment.factors.salesStability?.toString() || '0',
+        salesStability: assessment.factors.salesStability?.toString() || '0',
+        assessmentType: 'manual_assessment',
+        assessedBy: req.user?.userId
+      });
+
+      // Update shop with new risk data
+      await storage.updateShop(shopId, {
+        riskScore: assessment.riskScore.toString(),
+        riskCohort: assessment.cohort
+      });
+
+      res.json(assessment);
+    } catch (error) {
+      console.error("Error performing risk assessment:", error);
+      res.status(500).json({ message: "Failed to perform risk assessment" });
+    }
+  });
+
+  app.get("/api/risk-assessments/:shopId", authenticateToken, async (req, res) => {
+    try {
+      const { shopId } = req.params;
+      
+      // For shop owners, ensure they can only access their own assessments
+      if (req.user?.role !== 'admin') {
+        const userShops = await storage.getShopsByOwner(req.user!.userId);
+        const hasAccess = userShops.some(shop => shop.id === shopId);
+        
+        if (!hasAccess) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+
+      const assessments = await storage.getShopRiskAssessments(shopId);
+      res.json(assessments);
+    } catch (error) {
+      console.error("Error fetching risk assessments:", error);
+      res.status(500).json({ message: "Failed to fetch risk assessments" });
+    }
+  });
+
+  // Enhanced loan eligibility with cohort-based assessment
+  app.get("/api/shop/loan-eligibility", authenticateToken, async (req, res) => {
+    try {
+      const userShops = await storage.getShopsByOwner(req.user!.userId);
+      const shop = userShops[0];
+      
+      if (!shop) {
+        return res.status(404).json({ message: "Shop not found" });
+      }
+
+      // Perform risk assessment
+      const riskAssessment = await riskAssessmentEngine.assessShopRisk(shop.id);
+      
+      // Store assessment for loan application
+      await storage.createRiskAssessment({
+        shopId: shop.id,
+        riskScore: riskAssessment.riskScore.toString(),
+        cohortAssigned: riskAssessment.cohort,
+        factors: riskAssessment.factors,
+        salesLast14Days: riskAssessment.factors.salesPerformance?.toString() || '0',
+        salesLast30Days: riskAssessment.factors.salesStability?.toString() || '0',
+        salesStability: riskAssessment.factors.salesStability?.toString() || '0',
+        assessmentType: 'loan_application',
+        assessedBy: req.user?.userId
+      });
+
+      // Update shop with current risk data
+      await storage.updateShop(shop.id, {
+        riskScore: riskAssessment.riskScore.toString(),
+        riskCohort: riskAssessment.cohort
+      });
+
+      const response = {
+        isEligible: riskAssessment.maxLoanAmount > 0,
+        maxAmount: riskAssessment.maxLoanAmount.toFixed(2),
+        interestRate: (riskAssessment.interestRate * 100).toFixed(2), // Convert to percentage
+        riskScore: riskAssessment.riskScore,
+        cohort: riskAssessment.cohort,
+        approvalProbability: riskAssessment.approvalProbability,
+        reason: riskAssessment.reasoning.join(' '),
+        salesHistory: {
+          averageMonthlySales: (await storage.getShopSalesLast30Days(shop.id)).toFixed(2),
+          salesConsistency: riskAssessment.factors.salesStability,
+          growthTrend: riskAssessment.factors.salesPerformance
+        },
+        detailedFactors: riskAssessment.factors,
+        reasoning: riskAssessment.reasoning
+      };
+
+      res.json(response);
+    } catch (error) {
+      console.error("Error checking loan eligibility:", error);
+      res.status(500).json({ message: "Failed to check loan eligibility" });
     }
   });
 
