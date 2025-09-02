@@ -53,6 +53,7 @@ export const shops = pgTable("shops", {
   currentDebt: decimal("current_debt", { precision: 15, scale: 2 }).default('0.00'),
   totalSales: decimal("total_sales", { precision: 15, scale: 2 }).default('0.00'),
   monthlyTarget: decimal("monthly_target", { precision: 15, scale: 2 }).default('10000.00'),
+  createdByAgent: varchar("created_by_agent").references(() => users.id), // Track which agent created this shop
   createdAt: timestamp("created_at").default(sql`now()`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
 });
@@ -236,6 +237,7 @@ export const usersRelations = relations(users, ({ many, one }) => ({
 
 export const shopsRelations = relations(shops, ({ one, many }) => ({
   owner: one(users, { fields: [shops.ownerId], references: [users.id] }),
+  createdByAgent: one(users, { fields: [shops.createdByAgent], references: [users.id] }),
   transactions: many(transactions),
   products: many(products),
   loans: many(loans),

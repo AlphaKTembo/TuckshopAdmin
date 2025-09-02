@@ -333,10 +333,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         password: hashedPassword
       });
 
-      // Create shop for the user
+      // Create shop for the user and record which agent created it
       const shop = await storage.createShop({
         ...validatedShopData,
-        ownerId: user.id
+        ownerId: user.id,
+        createdByAgent: req.user.id // Record which agent created this shop
       });
 
       // Return the generated credentials to the agent

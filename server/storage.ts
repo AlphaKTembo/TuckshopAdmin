@@ -154,11 +154,31 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(shops).where(eq(shops.ownerId, ownerId));
   }
 
-  async getAllShops(page = 1, limit = 20): Promise<{ shops: Shop[], total: number }> {
+  async getAllShops(page = 1, limit = 20): Promise<{ shops: any[], total: number }> {
     const offset = (page - 1) * limit;
 
     const [shopsResult, totalResult] = await Promise.all([
-      db.select().from(shops).limit(limit).offset(offset).orderBy(desc(shops.createdAt)),
+      db.select({
+        id: shops.id,
+        ownerId: shops.ownerId,
+        name: shops.name,
+        description: shops.description,
+        address: shops.address,
+        city: shops.city,
+        country: shops.country,
+        phone: shops.phone,
+        status: shops.status,
+        kycLevel: shops.kycLevel,
+        riskCohort: shops.riskCohort,
+        createdAt: shops.createdAt,
+        createdByAgent: shops.createdByAgent,
+        agentName: sql<string>`CASE WHEN shops.created_by_agent IS NOT NULL THEN (SELECT CONCAT(first_name, ' ', last_name) FROM users WHERE id = shops.created_by_agent) ELSE NULL END`,
+        agentEmail: sql<string>`CASE WHEN shops.created_by_agent IS NOT NULL THEN (SELECT email FROM users WHERE id = shops.created_by_agent) ELSE NULL END`
+      })
+      .from(shops)
+      .limit(limit)
+      .offset(offset)
+      .orderBy(desc(shops.createdAt)),
       db.select({ count: count() }).from(shops)
     ]);
 
