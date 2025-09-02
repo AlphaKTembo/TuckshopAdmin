@@ -366,7 +366,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       console.error('Agent shop owner creation error:', error);
-      res.status(400).json({ message: "Invalid request data" });
+      if (error instanceof Error) {
+        res.status(400).json({ message: "Invalid request data", details: error.message });
+      } else {
+        res.status(400).json({ message: "Invalid request data" });
+      }
     }
   });
 
