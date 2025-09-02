@@ -290,7 +290,85 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Agent endpoint to create shop owner + shop with auto-generated password
+  app.post("/api/agent/create-shop-owner", authenticateToken, async (req, res) => {
+    try {
+      // Only agents can use this endpoint
+      if (req.user?.role !== 'agent') {
+        return res.status(403).json({ message: "Only agents can create shop owners" });
+      }
 
+      const { user: userData, shop: shopData } = req.body;
+
+      // Auto-generate password instead of requiring it
+      const generatedPassword = Math.random().toString(36).substring(2, 12) + Math.random().toString(36).substring(2, 4).toUpperCase();
+      
+      // Validate user data (excluding password since we generate it)
+      const validatedUserData = insertUserSchema.parse({
+        ...userData,
+        password: generatedPassword,
+        role: 'shop_owner'
+      });
+
+      // Validate shop data
+      const validatedShopData = insertShopSchema.parse(shopData);
+
+      // Check if user already exists
+      const existingUser = await storage.getUserByUsername(validatedUserData.username);
+      if (existingUser) {
+        return res.status(409).json({ message: "Username already exists" });
+      }
+
+      const existingEmail = await storage.getUserByEmail(validatedUserData.email);
+      if (existingEmail) {
+        return res.status(409).json({ message: "Email already exists" });
+      }
+
+      // Hash the generated password
+      const hashedPassword = await bcrypt.hash(generatedPassword, 10);
+
+      // Create user
+      const user = await storage.createUser({
+        ...validatedUserData,
+        password: hashedPassword
+      });
+
+      // Create shop for the user
+      const shop = await storage.createShop({
+        ...validatedShopData,
+        ownerId: user.id
+      });
+
+      // Return the generated credentials to the agent
+      res.status(201).json({ 
+        user: { 
+          id: user.id, 
+          username: user.username, 
+          email: user.email, 
+          role: user.role,
+          firstName: user.firstName,
+          lastName: user.lastName
+        },
+        shop: {
+          id: shop.id,
+          name: shop.name,
+          description: shop.description,
+          address: shop.address,
+          city: shop.city,
+          country: shop.country,
+          phone: shop.phone,
+          status: shop.status
+        },
+        generatedCredentials: {
+          username: user.username,
+          password: generatedPassword // Return the plain password for the agent to share
+        }
+      });
+    } catch (error) {
+      console.error('Agent shop owner creation error:', error);
+      res.status(400).json({ message: "Invalid request data" });
+    }
+  });
 
   // Create new branch (shop owners and admins) with auto-generated credentials
   app.post("/api/branches", authenticateToken, async (req, res) => {
