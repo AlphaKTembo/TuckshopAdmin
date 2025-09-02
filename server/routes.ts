@@ -619,7 +619,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const page = parseInt(req.query.page as string) || 1;
       const limit = parseInt(req.query.limit as string) || 20;
 
-      if (req.user?.role === 'admin') {
+      if (req.user?.role === 'admin' || req.user?.role === 'agent') {
         const result = await storage.getAllShops(page, limit);
         res.json(result);
       } else {
@@ -653,9 +653,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const shopData = insertShopSchema.parse(req.body);
 
-      // Set owner to current user if not admin
-      if (req.user?.role !== 'admin') {
+      // Set owner to current user if shop_owner
+      if (req.user?.role === 'shop_owner') {
         shopData.ownerId = req.user!.userId;
+      }
+      
+      // Agents can create shops for other users (must specify ownerId)
+      if (req.user?.role === 'agent' && !shopData.ownerId) {
+        return res.status(400).json({ message: "Agent must specify shop owner ID" });
       }
 
       const shop = await storage.createShop(shopData);

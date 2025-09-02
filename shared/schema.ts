@@ -4,7 +4,7 @@ import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 
 // Enums
-export const userRoleEnum = pgEnum('user_role', ['admin', 'shop_owner']);
+export const userRoleEnum = pgEnum('user_role', ['admin', 'shop_owner', 'agent']);
 export const transactionTypeEnum = pgEnum('transaction_type', ['sale', 'airtime', 'data', 'mobile_money']);
 export const transactionStatusEnum = pgEnum('transaction_status', ['pending', 'completed', 'failed', 'refunded']);
 export const loanStatusEnum = pgEnum('loan_status', ['pending', 'approved', 'disbursed', 'repaying', 'completed', 'defaulted']);

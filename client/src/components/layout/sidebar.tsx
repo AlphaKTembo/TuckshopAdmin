@@ -90,6 +90,9 @@ export function Sidebar() {
     } else if (user?.role === 'admin') {
       // Admins focus on system oversight: shops management, user management, analytics, and settings
       return ['Dashboard', 'Shops', 'Loans', 'Users', 'Analytics', 'Risk Cohorts', 'Settings'].includes(item.name);
+    } else if (user?.role === 'agent') {
+      // Agents can manage shops and view analytics but not system settings
+      return ['Dashboard', 'Shops', 'Loans', 'Users', 'Analytics'].includes(item.name);
     }
     return true;
   });
