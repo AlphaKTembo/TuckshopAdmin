@@ -310,8 +310,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         role: 'shop_owner'
       });
 
-      // Validate shop data
-      const validatedShopData = insertShopSchema.parse(shopData);
+      // Validate shop data (exclude ownerId since we set it programmatically)
+      const validatedShopData = insertShopSchema.omit({ ownerId: true }).parse(shopData);
 
       // Check if user already exists
       const existingUser = await storage.getUserByUsername(validatedUserData.username);
