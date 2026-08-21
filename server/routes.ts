@@ -5,7 +5,10 @@ import {
   insertUserSchema, insertShopSchema, insertTransactionSchema,
   insertProductSchema, insertLoanSchema, insertExpenseSchema, loginSchema,
   insertCustomerSchema, insertRewardsTransactionSchema,
-  requestCodeSchema, activateSchema
+  requestCodeSchema, activateSchema,
+  createEmployeeSchema, updateEmployeeSchema, employeePinLoginSchema,
+  openShiftSchema, closeShiftSchema, createRefundSchema,
+  type User as UserRow, type Shift as ShiftRow
 } from "@shared/schema";
 import {
   generateActivationCode, normalizeActivationCode, maskPhone, sendActivationSms
@@ -14,7 +17,8 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
 import { z, ZodError } from 'zod';
 import { pool } from './db';
-import { authenticateToken, requireAdmin } from './middleware/auth';
+import { authenticateToken, requireAdmin, requireNotEmployee } from './middleware/auth';
+import type { ShiftTotals } from './storage';
 import { loanEngine } from './services/loanEngine';
 import { registerUploadRoutes } from './services/uploads';
 import { riskAssessmentEngine } from './services/riskAssessment';
@@ -27,6 +31,34 @@ function generateBranchCredentials(branchName: string) {
   const username = `${sanitizedName}_${randomSuffix}`;
   const password = Math.random().toString(36).substring(2, 12) + Math.random().toString(36).substring(2, 4).toUpperCase();
   return { username, password };
+}
+
+/**
+ * Employee rows go to the POS without their PIN hash or the unusable
+ * password placeholder. hasPin lets the app show which staff still need
+ * a PIN set without ever seeing the hash.
+ */
+function toEmployeeDto(user: UserRow) {
+  return {
+    id: user.id,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    phone: user.phone,
+    role: user.role,
+    shopId: user.shopId,
+    isActive: user.isActive,
+    hasPin: Boolean(user.pinHash),
+    createdAt: user.createdAt,
+  };
+}
+
+/**
+ * What should physically be in the drawer: the opening float, plus cash
+ * taken, minus cash handed back. Card and mobile money never touch it.
+ */
+function expectedCashFor(shift: ShiftRow, totals: ShiftTotals): number {
+  const float = parseFloat(shift.openingFloat || '0');
+  return float + totals.cashSales - totals.cashRefunds;
 }
 import { mobileMoneyService } from './services/mobileMoneyService';
 
@@ -3997,6 +4029,538 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error redeeming points:", error);
       res.status(500).json({ message: "Failed to redeem points" });
+    }
+  });
+
+  // ==========================================================
+  // Employees, till shifts and refunds (POS app)
+  // ==========================================================
+  //
+  // Roles in play here:
+  //   shop_owner — creates employees, sees every shift and refund
+  //   employee   — sells, refunds, opens/closes their own shift only
+  //
+  // Employees authenticate with a till PIN rather than the phone +
+  // activation-code flow, because the POS device is shared: a cashier
+  // taking over the till picks their name and types four digits.
+
+  /**
+   * The shop the caller is allowed to act on. Owners get their first
+   * shop; employees get the shop stamped on their token, which they
+   * cannot change. Returns null when the caller has no shop at all.
+   */
+  async function resolveShopId(req: any): Promise<string | null> {
+    if (!req.user) return null;
+    if (req.user.role === 'employee') {
+      return req.user.shopId || null;
+    }
+    const owned = await storage.getShopsByOwner(req.user.userId);
+    return owned.length > 0 ? owned[0].id : null;
+  }
+
+  // A 4-digit PIN is only 10k combinations, so throttle per employee.
+  // In-memory is adequate: the POS talks to one process, and a restart
+  // clearing the counters is not a meaningful attack window.
+  const PIN_MAX_ATTEMPTS = 5;
+  const PIN_LOCKOUT_MS = 5 * 60 * 1000;
+  const pinAttempts = new Map<string, { count: number; firstAt: number }>();
+
+  function pinLockoutRemainingMs(employeeId: string): number {
+    const record = pinAttempts.get(employeeId);
+    if (!record) return 0;
+    const elapsed = Date.now() - record.firstAt;
+    if (elapsed > PIN_LOCKOUT_MS) {
+      pinAttempts.delete(employeeId);
+      return 0;
+    }
+    return record.count >= PIN_MAX_ATTEMPTS ? PIN_LOCKOUT_MS - elapsed : 0;
+  }
+
+  function recordFailedPin(employeeId: string) {
+    const record = pinAttempts.get(employeeId);
+    if (!record || Date.now() - record.firstAt > PIN_LOCKOUT_MS) {
+      pinAttempts.set(employeeId, { count: 1, firstAt: Date.now() });
+      return;
+    }
+    record.count += 1;
+  }
+
+  // ---- Employee management (owner only) ----
+
+  app.get("/api/shop/employees", authenticateToken, requireNotEmployee, async (req, res) => {
+    try {
+      const shopId = await resolveShopId(req);
+      if (!shopId) {
+        return res.status(404).json({ message: "No shop found for this account" });
+      }
+      const includeInactive = req.query.includeInactive === 'true';
+      const employees = await storage.getShopEmployees(shopId, includeInactive);
+      res.json({
+        employees: employees.map(toEmployeeDto),
+      });
+    } catch (error: any) {
+      console.error('[employees:list] error:', error?.message || error);
+      res.status(500).json({ message: "Failed to load employees" });
+    }
+  });
+
+  app.post("/api/shop/employees", authenticateToken, requireNotEmployee, async (req, res) => {
+    try {
+      const shopId = await resolveShopId(req);
+      if (!shopId) {
+        return res.status(404).json({ message: "No shop found for this account" });
+      }
+
+      const input = createEmployeeSchema.parse(req.body);
+      const shop = await storage.getShop(shopId);
+      if (!shop) {
+        return res.status(404).json({ message: "Shop not found" });
+      }
+
+      // Employees never log in by username, but the column is NOT NULL
+      // and unique, so derive a stable readable one.
+      const base = `${input.firstName}${input.lastName || ''}`
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '') || 'cashier';
+      let username = `${base}_${Math.random().toString(36).slice(2, 7)}`;
+      while (await storage.getUserByUsername(username)) {
+        username = `${base}_${Math.random().toString(36).slice(2, 7)}`;
+      }
+
+      if (input.phone) {
+        const normalisedPhone = input.phone.replace(/[\s\-()]/g, '');
+        const existing = await storage.getUserByPhone(normalisedPhone);
+        if (existing) {
+          return res.status(409).json({ message: "That phone number is already in use" });
+        }
+      }
+
+      const pinHash = await bcrypt.hash(input.pin, 10);
+      // The password column is NOT NULL but employees have no password;
+      // store an unusable random hash so nothing can authenticate with it.
+      const unusablePassword = await bcrypt.hash(
+        `no-password-${Math.random().toString(36)}${Date.now()}`, 10,
+      );
+
+      const employee = await storage.createUser({
+        username,
+        email: null,
+        password: unusablePassword,
+        role: 'employee',
+        firstName: input.firstName,
+        lastName: input.lastName || null,
+        phone: input.phone ? input.phone.replace(/[\s\-()]/g, '') : null,
+        shopId,
+        pinHash,
+        isActive: true,
+      } as any);
+
+      res.status(201).json({ employee: toEmployeeDto(employee) });
+    } catch (error: any) {
+      if (error instanceof ZodError) {
+        return res.status(400).json({ message: "Invalid employee details", issues: error.flatten().fieldErrors });
+      }
+      console.error('[employees:create] error:', error?.message || error);
+      res.status(500).json({ message: "Failed to create employee" });
+    }
+  });
+
+  app.put("/api/shop/employees/:id", authenticateToken, requireNotEmployee, async (req, res) => {
+    try {
+      const shopId = await resolveShopId(req);
+      if (!shopId) {
+        return res.status(404).json({ message: "No shop found for this account" });
+      }
+
+      const target = await storage.getUser(req.params.id);
+      if (!target || target.role !== 'employee' || target.shopId !== shopId) {
+        return res.status(404).json({ message: "Employee not found" });
+      }
+
+      const input = updateEmployeeSchema.parse(req.body);
+      const updates: Record<string, unknown> = {};
+      if (input.firstName !== undefined) updates.firstName = input.firstName;
+      if (input.lastName !== undefined) updates.lastName = input.lastName;
+      if (input.isActive !== undefined) updates.isActive = input.isActive;
+      if (input.phone !== undefined) {
+        updates.phone = input.phone.replace(/[\s\-()]/g, '');
+      }
+      if (input.pin !== undefined) {
+        updates.pinHash = await bcrypt.hash(input.pin, 10);
+        // A changed PIN clears any active lockout.
+        pinAttempts.delete(target.id);
+      }
+
+      const updated = await storage.updateUser(target.id, updates as any);
+      res.json({ employee: toEmployeeDto(updated) });
+    } catch (error: any) {
+      if (error instanceof ZodError) {
+        return res.status(400).json({ message: "Invalid employee details", issues: error.flatten().fieldErrors });
+      }
+      console.error('[employees:update] error:', error?.message || error);
+      res.status(500).json({ message: "Failed to update employee" });
+    }
+  });
+
+  // Deactivate rather than delete: their past sales must keep pointing
+  // at a real user row for attribution and cash-up history.
+  app.delete("/api/shop/employees/:id", authenticateToken, requireNotEmployee, async (req, res) => {
+    try {
+      const shopId = await resolveShopId(req);
+      if (!shopId) {
+        return res.status(404).json({ message: "No shop found for this account" });
+      }
+      const target = await storage.getUser(req.params.id);
+      if (!target || target.role !== 'employee' || target.shopId !== shopId) {
+        return res.status(404).json({ message: "Employee not found" });
+      }
+
+      const openShift = await storage.getOpenShiftForUser(shopId, target.id);
+      if (openShift) {
+        return res.status(409).json({
+          message: "This employee still has an open shift. Close their till first.",
+          shiftId: openShift.id,
+        });
+      }
+
+      await storage.updateUser(target.id, { isActive: false } as any);
+      res.json({ ok: true });
+    } catch (error: any) {
+      console.error('[employees:deactivate] error:', error?.message || error);
+      res.status(500).json({ message: "Failed to deactivate employee" });
+    }
+  });
+
+  // ---- Employee PIN login ----
+
+  app.post("/api/auth/employee-login", async (req, res) => {
+    try {
+      const { shopId, employeeId, pin } = employeePinLoginSchema.parse(req.body);
+
+      const lockedFor = pinLockoutRemainingMs(employeeId);
+      if (lockedFor > 0) {
+        return res.status(429).json({
+          message: "Too many incorrect PIN attempts. Try again shortly.",
+          retryAfterSeconds: Math.ceil(lockedFor / 1000),
+        });
+      }
+
+      const employee = await storage.getUser(employeeId);
+      const valid = employee
+        && employee.role === 'employee'
+        && employee.isActive
+        && employee.shopId === shopId
+        && employee.pinHash
+        && await bcrypt.compare(pin, employee.pinHash);
+
+      if (!valid || !employee) {
+        recordFailedPin(employeeId);
+        return res.status(401).json({ message: "Incorrect PIN" });
+      }
+
+      pinAttempts.delete(employeeId);
+
+      const token = jwt.sign(
+        {
+          userId: employee.id,
+          username: employee.username,
+          role: employee.role,
+          shopId: employee.shopId,
+        },
+        JWT_SECRET,
+        { expiresIn: '30d' },
+      );
+
+      const openShift = await storage.getOpenShiftForUser(shopId, employee.id);
+
+      res.json({
+        token,
+        user: {
+          id: employee.id,
+          username: employee.username,
+          email: employee.email,
+          role: employee.role,
+          firstName: employee.firstName,
+          lastName: employee.lastName,
+          phone: employee.phone,
+          shopId: employee.shopId,
+        },
+        openShift: openShift || null,
+      });
+    } catch (error: any) {
+      if (error instanceof ZodError) {
+        return res.status(400).json({ message: "Invalid login details", issues: error.flatten().fieldErrors });
+      }
+      console.error('[employee-login] error:', error?.message || error);
+      res.status(500).json({ message: "Sign in failed. Please try again." });
+    }
+  });
+
+  // ---- Shifts (till sessions) ----
+
+  app.get("/api/shop/shifts/current", authenticateToken, async (req, res) => {
+    try {
+      const shopId = await resolveShopId(req);
+      if (!shopId) {
+        return res.status(404).json({ message: "No shop found for this account" });
+      }
+      const shift = await storage.getOpenShiftForUser(shopId, req.user!.userId);
+      if (!shift) {
+        return res.json({ shift: null });
+      }
+      const totals = await storage.getShiftTotals(shift.id);
+      res.json({ shift, totals, expectedCash: expectedCashFor(shift, totals) });
+    } catch (error: any) {
+      console.error('[shifts:current] error:', error?.message || error);
+      res.status(500).json({ message: "Failed to load current shift" });
+    }
+  });
+
+  app.post("/api/shop/shifts/open", authenticateToken, async (req, res) => {
+    try {
+      const shopId = await resolveShopId(req);
+      if (!shopId) {
+        return res.status(404).json({ message: "No shop found for this account" });
+      }
+      const input = openShiftSchema.parse(req.body);
+
+      // Opening twice is almost always a double-tap or a replayed
+      // offline queue item, so return the existing shift instead of
+      // creating a second one.
+      const existing = await storage.getOpenShiftForUser(shopId, req.user!.userId);
+      if (existing) {
+        return res.status(200).json({ shift: existing, alreadyOpen: true });
+      }
+
+      const shift = await storage.createShift({
+        ...(input.id ? { id: input.id } : {}),
+        shopId,
+        userId: req.user!.userId,
+        status: 'open',
+        openingFloat: input.openingFloat.toFixed(2),
+        openedAt: input.openedAt ? new Date(input.openedAt) : new Date(),
+        notes: input.notes || null,
+      } as any);
+
+      res.status(201).json({ shift });
+    } catch (error: any) {
+      if (error instanceof ZodError) {
+        return res.status(400).json({ message: "Invalid shift details", issues: error.flatten().fieldErrors });
+      }
+      console.error('[shifts:open] error:', error?.message || error);
+      res.status(500).json({ message: "Failed to open shift" });
+    }
+  });
+
+  app.post("/api/shop/shifts/:id/close", authenticateToken, async (req, res) => {
+    try {
+      const shopId = await resolveShopId(req);
+      if (!shopId) {
+        return res.status(404).json({ message: "No shop found for this account" });
+      }
+
+      const shift = await storage.getShift(req.params.id);
+      if (!shift || shift.shopId !== shopId) {
+        return res.status(404).json({ message: "Shift not found" });
+      }
+      // A cashier may only close their own till; an owner may close any
+      // till in their shop, for the cashier who walked off with it open.
+      if (req.user!.role === 'employee' && shift.userId !== req.user!.userId) {
+        return res.status(403).json({ message: "That till belongs to someone else" });
+      }
+      if (shift.status === 'closed') {
+        return res.status(200).json({ shift, alreadyClosed: true });
+      }
+
+      const input = closeShiftSchema.parse(req.body);
+      const totals = await storage.getShiftTotals(shift.id);
+      const expectedCash = expectedCashFor(shift, totals);
+      const variance = input.countedCash - expectedCash;
+
+      const closed = await storage.updateShift(shift.id, {
+        status: 'closed',
+        closedAt: input.closedAt ? new Date(input.closedAt) : new Date(),
+        countedCash: input.countedCash.toFixed(2),
+        expectedCash: expectedCash.toFixed(2),
+        variance: variance.toFixed(2),
+        cashSales: totals.cashSales.toFixed(2),
+        cardSales: totals.cardSales.toFixed(2),
+        mobileMoneySales: totals.mobileMoneySales.toFixed(2),
+        creditSales: totals.creditSales.toFixed(2),
+        cashRefunds: totals.cashRefunds.toFixed(2),
+        salesCount: totals.salesCount,
+        refundCount: totals.refundCount,
+        notes: input.notes ?? shift.notes,
+        closedByUserId: req.user!.userId,
+      } as any);
+
+      res.json({ shift: closed, totals, expectedCash, variance });
+    } catch (error: any) {
+      if (error instanceof ZodError) {
+        return res.status(400).json({ message: "Invalid cash-up details", issues: error.flatten().fieldErrors });
+      }
+      console.error('[shifts:close] error:', error?.message || error);
+      res.status(500).json({ message: "Failed to close shift" });
+    }
+  });
+
+  // Shift history is a management view, so employees are kept out.
+  app.get("/api/shop/shifts", authenticateToken, requireNotEmployee, async (req, res) => {
+    try {
+      const shopId = await resolveShopId(req);
+      if (!shopId) {
+        return res.status(404).json({ message: "No shop found for this account" });
+      }
+      const page = parseInt(req.query.page as string) || 1;
+      const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
+      const result = await storage.getShopShifts(shopId, page, limit);
+      res.json(result);
+    } catch (error: any) {
+      console.error('[shifts:list] error:', error?.message || error);
+      res.status(500).json({ message: "Failed to load shifts" });
+    }
+  });
+
+  // ---- Refunds ----
+
+  app.post("/api/shop/refunds", authenticateToken, async (req, res) => {
+    try {
+      const shopId = await resolveShopId(req);
+      if (!shopId) {
+        return res.status(404).json({ message: "No shop found for this account" });
+      }
+
+      const input = createRefundSchema.parse(req.body);
+
+      // Replayed offline queue items must not refund twice.
+      if (input.id) {
+        const existing = await storage.getRefund(input.id);
+        if (existing) {
+          return res.status(200).json({ refund: existing, duplicate: true });
+        }
+      }
+
+      const original = await storage.getTransaction(input.transactionId);
+      if (!original || original.shopId !== shopId) {
+        return res.status(404).json({ message: "Original sale not found" });
+      }
+      if (original.type !== 'sale') {
+        return res.status(400).json({ message: "Only sales can be refunded" });
+      }
+      if (original.status === 'refunded') {
+        return res.status(409).json({ message: "This sale has already been fully refunded" });
+      }
+
+      const saleTotal = parseFloat(original.amount);
+      const alreadyRefunded = parseFloat(original.refundedAmount || '0');
+      const refundableRemaining = saleTotal - alreadyRefunded;
+
+      const saleItemRows = await storage.getTransactionSaleItems(original.id);
+
+      // No items supplied means refund whatever is left in full.
+      const isPartial = Array.isArray(input.items) && input.items.length > 0;
+      let amount: number;
+      let items: any[];
+
+      if (isPartial) {
+        items = input.items!.map((item) => ({
+          saleItemId: item.saleItemId || null,
+          productId: item.productId || null,
+          productName: item.productName,
+          quantity: item.quantity,
+          unitPrice: Number(item.unitPrice).toFixed(2),
+          totalPrice: (Number(item.unitPrice) * item.quantity).toFixed(2),
+        }));
+        amount = items.reduce((sum, item) => sum + parseFloat(item.totalPrice), 0);
+      } else {
+        items = saleItemRows.map((row) => ({
+          saleItemId: row.id,
+          productId: row.productId,
+          productName: row.productName,
+          quantity: row.quantity,
+          unitPrice: row.unitPrice,
+          totalPrice: row.totalPrice,
+        }));
+        amount = refundableRemaining;
+      }
+
+      if (amount <= 0) {
+        return res.status(400).json({ message: "Refund amount must be more than zero" });
+      }
+      // Rounding tolerance so a full refund of a decimal total is not
+      // rejected by a fraction of a cent.
+      if (amount > refundableRemaining + 0.005) {
+        return res.status(400).json({
+          message: `Refund exceeds what is left on this sale`,
+          refundableRemaining: refundableRemaining.toFixed(2),
+        });
+      }
+
+      const shift = await storage.getOpenShiftForUser(shopId, req.user!.userId);
+
+      const refund = await storage.createRefund({
+        ...(input.id ? { id: input.id } : {}),
+        shopId,
+        transactionId: original.id,
+        userId: req.user!.userId,
+        shiftId: input.shiftId || shift?.id || null,
+        type: isPartial ? 'partial' : 'full',
+        amount: amount.toFixed(2),
+        paymentMethod: input.paymentMethod || original.paymentMethod,
+        reason: input.reason,
+        reference: `RFD-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
+        restocked: input.restocked !== false,
+        ...(input.createdAt ? { createdAt: new Date(input.createdAt) } : {}),
+      } as any, items);
+
+      const refundItemRows = await storage.getRefundItems(refund.id);
+      res.status(201).json({ refund, items: refundItemRows });
+    } catch (error: any) {
+      if (error instanceof ZodError) {
+        return res.status(400).json({ message: "Invalid refund details", issues: error.flatten().fieldErrors });
+      }
+      console.error('[refunds:create] error:', error?.message || error);
+      res.status(500).json({ message: "Failed to process refund" });
+    }
+  });
+
+  app.get("/api/shop/refunds", authenticateToken, async (req, res) => {
+    try {
+      const shopId = await resolveShopId(req);
+      if (!shopId) {
+        return res.status(404).json({ message: "No shop found for this account" });
+      }
+      const page = parseInt(req.query.page as string) || 1;
+      const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
+      const result = await storage.getShopRefunds(shopId, page, limit);
+      res.json(result);
+    } catch (error: any) {
+      console.error('[refunds:list] error:', error?.message || error);
+      res.status(500).json({ message: "Failed to load refunds" });
+    }
+  });
+
+  app.get("/api/transactions/:id/refunds", authenticateToken, async (req, res) => {
+    try {
+      const shopId = await resolveShopId(req);
+      if (!shopId) {
+        return res.status(404).json({ message: "No shop found for this account" });
+      }
+      const original = await storage.getTransaction(req.params.id);
+      if (!original || original.shopId !== shopId) {
+        return res.status(404).json({ message: "Sale not found" });
+      }
+      const refundRows = await storage.getTransactionRefunds(original.id);
+      const withItems = await Promise.all(
+        refundRows.map(async (refund) => ({
+          ...refund,
+          items: await storage.getRefundItems(refund.id),
+        })),
+      );
+      res.json({ refunds: withItems });
+    } catch (error: any) {
+      console.error('[refunds:for-transaction] error:', error?.message || error);
+      res.status(500).json({ message: "Failed to load refunds" });
     }
   });
 

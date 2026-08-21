@@ -1,7 +1,9 @@
 import {
   users, shops, transactions, products, catalogProducts, saleItems, loans, loanRepayments,
   mobileMoneyConfigs, systemSettings, expenses, cohortPolicies, riskAssessments,
-  customers, rewardsTransactions,
+  customers, rewardsTransactions, shifts, refunds, refundItems,
+  type Shift, type InsertShift, type Refund, type InsertRefund,
+  type RefundItem, type InsertRefundItem,
   type User, type InsertUser, type Shop, type InsertShop,
   type Transaction, type InsertTransaction, type Product, type InsertProduct,
   type CatalogProduct, type InsertCatalogProduct,
@@ -132,6 +134,35 @@ export interface IStorage {
   getRevenueData(days: number): Promise<Array<{ date: string; revenue: string; transactions: number }>>;
   getTopShopsByRevenue(limit?: number): Promise<Array<{ shop: Shop; revenue: string; transactions: number }>>;
   getLoanStatsByStatus(): Promise<Array<{ status: string; count: number; amount: string }>>;
+
+  // Employees (cashiers attached to one shop)
+  getShopEmployees(shopId: string, includeInactive?: boolean): Promise<User[]>;
+
+  // Shifts / cash-up
+  getShift(id: string): Promise<Shift | undefined>;
+  getOpenShiftForUser(shopId: string, userId: string): Promise<Shift | undefined>;
+  getShopShifts(shopId: string, page?: number, limit?: number): Promise<{ shifts: Shift[], total: number }>;
+  createShift(shift: InsertShift): Promise<Shift>;
+  updateShift(id: string, updates: Partial<InsertShift>): Promise<Shift>;
+  getShiftTotals(shiftId: string): Promise<ShiftTotals>;
+
+  // Refunds
+  getRefund(id: string): Promise<Refund | undefined>;
+  getTransactionRefunds(transactionId: string): Promise<Refund[]>;
+  getShopRefunds(shopId: string, page?: number, limit?: number): Promise<{ refunds: Refund[], total: number }>;
+  createRefund(refund: InsertRefund, items: InsertRefundItem[]): Promise<Refund>;
+  getRefundItems(refundId: string): Promise<RefundItem[]>;
+}
+
+/** Aggregated money movement for one till session. */
+export interface ShiftTotals {
+  cashSales: number;
+  cardSales: number;
+  mobileMoneySales: number;
+  creditSales: number;
+  cashRefunds: number;
+  salesCount: number;
+  refundCount: number;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1111,6 +1142,196 @@ export class DatabaseStorage implements IStorage {
       .returning();
 
     return result[0];
+  }
+
+  // ---- Employees ----
+
+  async getShopEmployees(shopId: string, includeInactive = false): Promise<User[]> {
+    const conditions = [eq(users.shopId, shopId), eq(users.role, 'employee')];
+    if (!includeInactive) {
+      conditions.push(eq(users.isActive, true));
+    }
+    return db.select().from(users)
+      .where(and(...conditions))
+      .orderBy(asc(users.firstName));
+  }
+
+  // ---- Shifts ----
+
+  async getShift(id: string): Promise<Shift | undefined> {
+    const [shift] = await db.select().from(shifts).where(eq(shifts.id, id));
+    return shift || undefined;
+  }
+
+  async getOpenShiftForUser(shopId: string, userId: string): Promise<Shift | undefined> {
+    const [shift] = await db.select().from(shifts)
+      .where(and(
+        eq(shifts.shopId, shopId),
+        eq(shifts.userId, userId),
+        eq(shifts.status, 'open'),
+      ))
+      .orderBy(desc(shifts.openedAt))
+      .limit(1);
+    return shift || undefined;
+  }
+
+  async getShopShifts(shopId: string, page = 1, limit = 20): Promise<{ shifts: Shift[], total: number }> {
+    const offset = (page - 1) * limit;
+    const rows = await db.select().from(shifts)
+      .where(eq(shifts.shopId, shopId))
+      .orderBy(desc(shifts.openedAt))
+      .limit(limit)
+      .offset(offset);
+    const [{ value: total }] = await db.select({ value: count() }).from(shifts)
+      .where(eq(shifts.shopId, shopId));
+    return { shifts: rows, total: Number(total) };
+  }
+
+  async createShift(insertShift: InsertShift): Promise<Shift> {
+    const [shift] = await db.insert(shifts).values(insertShift).returning();
+    return shift;
+  }
+
+  async updateShift(id: string, updates: Partial<InsertShift>): Promise<Shift> {
+    const [shift] = await db.update(shifts)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(shifts.id, id))
+      .returning();
+    return shift;
+  }
+
+  /**
+   * Money that moved during one till session, split by payment method.
+   * Only completed/partially-refunded sales count; failed and pending
+   * rows never reached the drawer. Refunds are counted separately so
+   * expected cash can subtract only the cash ones.
+   */
+  async getShiftTotals(shiftId: string): Promise<ShiftTotals> {
+    const saleRows = await db.select({
+      paymentMethod: transactions.paymentMethod,
+      total: sql<string>`coalesce(sum(${transactions.amount}), 0)`,
+      rows: count(),
+    })
+      .from(transactions)
+      .where(and(
+        eq(transactions.shiftId, shiftId),
+        inArray(transactions.status, ['completed', 'partially_refunded', 'refunded']),
+      ))
+      .groupBy(transactions.paymentMethod);
+
+    const totals: ShiftTotals = {
+      cashSales: 0,
+      cardSales: 0,
+      mobileMoneySales: 0,
+      creditSales: 0,
+      cashRefunds: 0,
+      salesCount: 0,
+      refundCount: 0,
+    };
+
+    for (const row of saleRows) {
+      const amount = parseFloat(row.total || '0');
+      totals.salesCount += Number(row.rows);
+      switch (row.paymentMethod) {
+        case 'cash': totals.cashSales += amount; break;
+        case 'card': totals.cardSales += amount; break;
+        case 'mobile_money': totals.mobileMoneySales += amount; break;
+        case 'credit': totals.creditSales += amount; break;
+      }
+    }
+
+    const [refundAgg] = await db.select({
+      cashTotal: sql<string>`coalesce(sum(case when ${refunds.paymentMethod} = 'cash' then ${refunds.amount} else 0 end), 0)`,
+      rows: count(),
+    })
+      .from(refunds)
+      .where(eq(refunds.shiftId, shiftId));
+
+    totals.cashRefunds = parseFloat(refundAgg?.cashTotal || '0');
+    totals.refundCount = Number(refundAgg?.rows || 0);
+
+    return totals;
+  }
+
+  // ---- Refunds ----
+
+  async getRefund(id: string): Promise<Refund | undefined> {
+    const [refund] = await db.select().from(refunds).where(eq(refunds.id, id));
+    return refund || undefined;
+  }
+
+  async getTransactionRefunds(transactionId: string): Promise<Refund[]> {
+    return db.select().from(refunds)
+      .where(eq(refunds.transactionId, transactionId))
+      .orderBy(desc(refunds.createdAt));
+  }
+
+  async getShopRefunds(shopId: string, page = 1, limit = 20): Promise<{ refunds: Refund[], total: number }> {
+    const offset = (page - 1) * limit;
+    const rows = await db.select().from(refunds)
+      .where(eq(refunds.shopId, shopId))
+      .orderBy(desc(refunds.createdAt))
+      .limit(limit)
+      .offset(offset);
+    const [{ value: total }] = await db.select({ value: count() }).from(refunds)
+      .where(eq(refunds.shopId, shopId));
+    return { refunds: rows, total: Number(total) };
+  }
+
+  /**
+   * Writes the refund, its line items, the stock restoration and the
+   * original sale's new refunded total in one transaction. Either the
+   * whole refund lands or none of it does — a partially applied refund
+   * would silently corrupt both stock and the cash-up.
+   */
+  async createRefund(insertRefund: InsertRefund, items: InsertRefundItem[]): Promise<Refund> {
+    return db.transaction(async (tx) => {
+      const [refund] = await tx.insert(refunds).values(insertRefund).returning();
+
+      if (items.length > 0) {
+        await tx.insert(refundItems).values(
+          items.map((item) => ({ ...item, refundId: refund.id })),
+        );
+      }
+
+      if (insertRefund.restocked !== false) {
+        for (const item of items) {
+          if (!item.productId) continue;
+          await tx.update(products)
+            .set({
+              stockQuantity: sql`coalesce(${products.stockQuantity}, 0) + ${item.quantity}`,
+              updatedAt: new Date(),
+            })
+            .where(eq(products.id, item.productId));
+        }
+      }
+
+      const [original] = await tx.select().from(transactions)
+        .where(eq(transactions.id, insertRefund.transactionId));
+
+      if (original) {
+        const alreadyRefunded = parseFloat(original.refundedAmount || '0');
+        const newRefunded = alreadyRefunded + parseFloat(String(insertRefund.amount));
+        const saleTotal = parseFloat(original.amount);
+        // Tolerate rounding noise from decimal round-trips.
+        const fullyRefunded = newRefunded >= saleTotal - 0.005;
+
+        await tx.update(transactions)
+          .set({
+            refundedAmount: newRefunded.toFixed(2),
+            status: fullyRefunded ? 'refunded' : 'partially_refunded',
+          })
+          .where(eq(transactions.id, original.id));
+      }
+
+      return refund;
+    });
+  }
+
+  async getRefundItems(refundId: string): Promise<RefundItem[]> {
+    return db.select().from(refundItems)
+      .where(eq(refundItems.refundId, refundId))
+      .orderBy(asc(refundItems.createdAt));
   }
 }
 

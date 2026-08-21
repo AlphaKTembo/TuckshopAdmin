@@ -4,9 +4,11 @@ import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 
 // Enums
-export const userRoleEnum = pgEnum('user_role', ['admin', 'shop_owner', 'agent']);
+export const userRoleEnum = pgEnum('user_role', ['admin', 'shop_owner', 'agent', 'employee']);
 export const transactionTypeEnum = pgEnum('transaction_type', ['sale', 'airtime', 'data', 'mobile_money']);
-export const transactionStatusEnum = pgEnum('transaction_status', ['pending', 'completed', 'failed', 'refunded']);
+export const transactionStatusEnum = pgEnum('transaction_status', ['pending', 'completed', 'failed', 'refunded', 'partially_refunded']);
+export const shiftStatusEnum = pgEnum('shift_status', ['open', 'closed']);
+export const refundTypeEnum = pgEnum('refund_type', ['full', 'partial']);
 export const loanStatusEnum = pgEnum('loan_status', ['pending', 'approved', 'disbursed', 'repaying', 'completed', 'defaulted']);
 export const shopStatusEnum = pgEnum('shop_status', ['pending_kyc', 'active', 'suspended', 'inactive']);
 export const paymentMethodEnum = pgEnum('payment_method', ['cash', 'mobile_money', 'card', 'credit']);
@@ -19,13 +21,23 @@ export const kycLevelEnum = pgEnum('kyc_level', ['basic', 'intermediate', 'advan
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(),
-  email: text("email").notNull().unique(),
+  // Nullable: employees are created by a shop owner on the POS device
+  // and have no email address of their own.
+  email: text("email").unique(),
   password: text("password").notNull(),
   role: userRoleEnum("role").notNull().default('shop_owner'),
   firstName: text("first_name"),
   lastName: text("last_name"),
   phone: text("phone").unique(),
   activationCode: varchar("activation_code", { length: 16 }).unique(),
+  // Employees belong to exactly one shop. Owners/agents/admins leave
+  // this null — an owner's shop is resolved through shops.ownerId.
+  // The foreign key is declared in SQL rather than here because users
+  // and shops reference each other and Drizzle cannot infer the cycle.
+  shopId: varchar("shop_id"),
+  // bcrypt hash of the employee's till PIN. Owners authenticate with
+  // phone + activation code and leave this null.
+  pinHash: text("pin_hash"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at").default(sql`now()`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
@@ -74,6 +86,18 @@ export const transactions = pgTable("transactions", {
   description: text("description"),
   status: transactionStatusEnum("status").notNull().default('pending'),
   metadata: jsonb("metadata"),
+  // Who rang the sale up. Null for rows written before cashier
+  // attribution existed, and for non-POS transaction types.
+  userId: varchar("user_id").references(() => users.id, { onDelete: 'set null' }),
+  // The till session this sale belongs to. Drives cash-up variance.
+  shiftId: varchar("shift_id").references(() => shifts.id, { onDelete: 'set null' }),
+  // Cash handed over and change given back, recorded so a cash-up can
+  // be reconciled against what actually went into the drawer.
+  amountTendered: decimal("amount_tendered", { precision: 15, scale: 2 }),
+  changeGiven: decimal("change_given", { precision: 15, scale: 2 }),
+  // Running total of everything refunded against this sale. Kept on the
+  // row so the POS can show remaining refundable value without joining.
+  refundedAmount: decimal("refunded_amount", { precision: 15, scale: 2 }).default('0.00'),
   createdAt: timestamp("created_at").default(sql`now()`).notNull(),
   completedAt: timestamp("completed_at")
 });
@@ -135,6 +159,77 @@ export const saleItems = pgTable("sale_items", {
   unitCost: decimal("unit_cost", { precision: 10, scale: 2 }), // For profit calculation
   totalPrice: decimal("total_price", { precision: 10, scale: 2 }).notNull(),
   totalCost: decimal("total_cost", { precision: 10, scale: 2 }), // For profit calculation
+  createdAt: timestamp("created_at").default(sql`now()`).notNull()
+});
+
+// ---- Till sessions (shifts) ----
+//
+// A shift is opened when a cashier takes the till, with a counted
+// opening float. Every sale and refund made while it is open points at
+// it. On close the cashier counts the drawer; expectedCash is derived
+// from the float plus cash sales minus cash refunds, and variance is
+// what is missing or over. Totals are snapshotted at close so a
+// historical cash-up never changes if old rows are edited.
+export const shifts = pgTable("shifts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  shopId: varchar("shop_id").notNull().references(() => shops.id, { onDelete: 'cascade' }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: 'cascade' }),
+  status: shiftStatusEnum("status").notNull().default('open'),
+  openingFloat: decimal("opening_float", { precision: 15, scale: 2 }).notNull().default('0.00'),
+  openedAt: timestamp("opened_at").default(sql`now()`).notNull(),
+  closedAt: timestamp("closed_at"),
+  // Null until the shift is closed.
+  countedCash: decimal("counted_cash", { precision: 15, scale: 2 }),
+  expectedCash: decimal("expected_cash", { precision: 15, scale: 2 }),
+  variance: decimal("variance", { precision: 15, scale: 2 }),
+  // Snapshot of the session, taken at close.
+  cashSales: decimal("cash_sales", { precision: 15, scale: 2 }).default('0.00'),
+  cardSales: decimal("card_sales", { precision: 15, scale: 2 }).default('0.00'),
+  mobileMoneySales: decimal("mobile_money_sales", { precision: 15, scale: 2 }).default('0.00'),
+  creditSales: decimal("credit_sales", { precision: 15, scale: 2 }).default('0.00'),
+  cashRefunds: decimal("cash_refunds", { precision: 15, scale: 2 }).default('0.00'),
+  salesCount: integer("sales_count").default(0),
+  refundCount: integer("refund_count").default(0),
+  notes: text("notes"),
+  // Set when an owner closes a shift a cashier left open.
+  closedByUserId: varchar("closed_by_user_id").references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`now()`).notNull()
+});
+
+// ---- Refunds ----
+//
+// A refund always points at the original sale. Partial refunds carry
+// line items so stock is restored accurately and the remaining
+// refundable value can be computed. Refunds are never deletions: the
+// original transaction keeps its amount and gains a refundedAmount.
+export const refunds = pgTable("refunds", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  shopId: varchar("shop_id").notNull().references(() => shops.id, { onDelete: 'cascade' }),
+  transactionId: varchar("transaction_id").notNull().references(() => transactions.id, { onDelete: 'cascade' }),
+  userId: varchar("user_id").references(() => users.id, { onDelete: 'set null' }),
+  shiftId: varchar("shift_id").references(() => shifts.id, { onDelete: 'set null' }),
+  type: refundTypeEnum("type").notNull(),
+  amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+  // Refunds are paid back the way the sale was taken unless the cashier
+  // overrides it (e.g. cash refund on a card sale).
+  paymentMethod: paymentMethodEnum("payment_method").notNull(),
+  reason: text("reason").notNull(),
+  reference: text("reference").unique(),
+  // False when goods were not returned to sellable stock (damaged etc).
+  restocked: boolean("restocked").notNull().default(true),
+  createdAt: timestamp("created_at").default(sql`now()`).notNull()
+});
+
+export const refundItems = pgTable("refund_items", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  refundId: varchar("refund_id").notNull().references(() => refunds.id, { onDelete: 'cascade' }),
+  saleItemId: varchar("sale_item_id").references(() => saleItems.id, { onDelete: 'set null' }),
+  productId: varchar("product_id").references(() => products.id),
+  productName: text("product_name").notNull(),
+  quantity: integer("quantity").notNull(),
+  unitPrice: decimal("unit_price", { precision: 10, scale: 2 }).notNull(),
+  totalPrice: decimal("total_price", { precision: 10, scale: 2 }).notNull(),
   createdAt: timestamp("created_at").default(sql`now()`).notNull()
 });
 
@@ -263,6 +358,9 @@ export const riskAssessments = pgTable("risk_assessments", {
 // Relations
 export const usersRelations = relations(users, ({ many, one }) => ({
   shops: many(shops),
+  // Set for employees only: the shop they were hired into.
+  employerShop: one(shops, { fields: [users.shopId], references: [shops.id] }),
+  shifts: many(shifts),
 }));
 
 export const shopsRelations = relations(shops, ({ one, many }) => ({
@@ -272,6 +370,9 @@ export const shopsRelations = relations(shops, ({ one, many }) => ({
   products: many(products),
   loans: many(loans),
   expenses: many(expenses),
+  employees: many(users),
+  shifts: many(shifts),
+  refunds: many(refunds),
 }));
 
 
@@ -279,6 +380,30 @@ export const transactionsRelations = relations(transactions, ({ one, many }) => 
   shop: one(shops, { fields: [transactions.shopId], references: [shops.id] }),
   saleItems: many(saleItems),
   repayment: one(loanRepayments, { fields: [transactions.id], references: [loanRepayments.transactionId] }),
+  cashier: one(users, { fields: [transactions.userId], references: [users.id] }),
+  shift: one(shifts, { fields: [transactions.shiftId], references: [shifts.id] }),
+  refunds: many(refunds),
+}));
+
+export const shiftsRelations = relations(shifts, ({ one, many }) => ({
+  shop: one(shops, { fields: [shifts.shopId], references: [shops.id] }),
+  user: one(users, { fields: [shifts.userId], references: [users.id] }),
+  transactions: many(transactions),
+  refunds: many(refunds),
+}));
+
+export const refundsRelations = relations(refunds, ({ one, many }) => ({
+  shop: one(shops, { fields: [refunds.shopId], references: [shops.id] }),
+  transaction: one(transactions, { fields: [refunds.transactionId], references: [transactions.id] }),
+  user: one(users, { fields: [refunds.userId], references: [users.id] }),
+  shift: one(shifts, { fields: [refunds.shiftId], references: [shifts.id] }),
+  items: many(refundItems),
+}));
+
+export const refundItemsRelations = relations(refundItems, ({ one }) => ({
+  refund: one(refunds, { fields: [refundItems.refundId], references: [refunds.id] }),
+  saleItem: one(saleItems, { fields: [refundItems.saleItemId], references: [saleItems.id] }),
+  product: one(products, { fields: [refundItems.productId], references: [products.id] }),
 }));
 
 export const productsRelations = relations(products, ({ one, many }) => ({
@@ -376,6 +501,9 @@ export const insertCatalogProductSchema = createInsertSchema(catalogProducts)
     packs: z.array(productPackSchema).max(20).optional(),
   });
 export const insertSaleItemSchema = createInsertSchema(saleItems).omit({ id: true, createdAt: true });
+export const insertShiftSchema = createInsertSchema(shifts).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertRefundSchema = createInsertSchema(refunds).omit({ id: true, createdAt: true });
+export const insertRefundItemSchema = createInsertSchema(refundItems).omit({ id: true, createdAt: true });
 export const insertExpenseSchema = createInsertSchema(expenses).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertLoanSchema = createInsertSchema(loans).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertLoanRepaymentSchema = createInsertSchema(loanRepayments).omit({ id: true, createdAt: true });
@@ -399,6 +527,12 @@ export type InsertCatalogProduct = z.infer<typeof insertCatalogProductSchema>;
 export type Product = typeof products.$inferSelect;
 export type InsertSaleItem = z.infer<typeof insertSaleItemSchema>;
 export type SaleItem = typeof saleItems.$inferSelect;
+export type InsertShift = z.infer<typeof insertShiftSchema>;
+export type Shift = typeof shifts.$inferSelect;
+export type InsertRefund = z.infer<typeof insertRefundSchema>;
+export type Refund = typeof refunds.$inferSelect;
+export type InsertRefundItem = z.infer<typeof insertRefundItemSchema>;
+export type RefundItem = typeof refundItems.$inferSelect;
 export type InsertExpense = z.infer<typeof insertExpenseSchema>;
 export type Expense = typeof expenses.$inferSelect;
 export type InsertLoan = z.infer<typeof insertLoanSchema>;
@@ -509,4 +643,85 @@ export const activateSchema = z.object({
 
 export type RequestCodeRequest = z.infer<typeof requestCodeSchema>;
 export type ActivateRequest = z.infer<typeof activateSchema>;
+
+// ----- Employee (cashier) accounts and till PIN auth -----
+//
+// Employees never touch the activation-code flow. A shop owner creates
+// them from the POS with a name and a till PIN; on the shared device
+// the cashier picks their name from a list and types the PIN. PINs are
+// 4-6 digits, which is weak on its own — so PIN auth is only ever
+// accepted for role='employee' and is always scoped to one shop.
+
+const PIN_RE = /^[0-9]{4,6}$/;
+
+export const createEmployeeSchema = z.object({
+  firstName: z.string().min(1, 'First name is required').max(60),
+  lastName: z.string().max(60).optional(),
+  phone: z.string().regex(PHONE_RE, 'Enter a valid phone number').optional(),
+  pin: z.string().regex(PIN_RE, 'PIN must be 4 to 6 digits'),
+});
+
+export const updateEmployeeSchema = z.object({
+  firstName: z.string().min(1).max(60).optional(),
+  lastName: z.string().max(60).optional(),
+  phone: z.string().regex(PHONE_RE, 'Enter a valid phone number').optional(),
+  pin: z.string().regex(PIN_RE, 'PIN must be 4 to 6 digits').optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const employeePinLoginSchema = z.object({
+  // The device already knows which shop it belongs to; we still require
+  // it so a stolen employee id cannot be used against another shop.
+  shopId: z.string().min(1),
+  employeeId: z.string().min(1),
+  pin: z.string().regex(PIN_RE, 'PIN must be 4 to 6 digits'),
+});
+
+export type CreateEmployeeRequest = z.infer<typeof createEmployeeSchema>;
+export type UpdateEmployeeRequest = z.infer<typeof updateEmployeeSchema>;
+export type EmployeePinLoginRequest = z.infer<typeof employeePinLoginSchema>;
+
+// ----- Shifts -----
+
+export const openShiftSchema = z.object({
+  // Client-generated so a shift opened offline keeps its identity.
+  id: z.string().min(1).optional(),
+  openingFloat: z.coerce.number().min(0).max(1_000_000),
+  openedAt: z.string().datetime().optional(),
+  notes: z.string().max(500).optional(),
+});
+
+export const closeShiftSchema = z.object({
+  countedCash: z.coerce.number().min(0).max(1_000_000),
+  closedAt: z.string().datetime().optional(),
+  notes: z.string().max(500).optional(),
+});
+
+export type OpenShiftRequest = z.infer<typeof openShiftSchema>;
+export type CloseShiftRequest = z.infer<typeof closeShiftSchema>;
+
+// ----- Refunds -----
+
+export const refundItemInputSchema = z.object({
+  saleItemId: z.string().optional(),
+  productId: z.string().optional(),
+  productName: z.string().min(1),
+  quantity: z.number().int().positive(),
+  unitPrice: z.coerce.number().min(0),
+});
+
+export const createRefundSchema = z.object({
+  // Client-generated so a refund taken offline is idempotent on sync.
+  id: z.string().min(1).optional(),
+  transactionId: z.string().min(1),
+  reason: z.string().min(1, 'A reason is required').max(500),
+  paymentMethod: z.enum(['cash', 'mobile_money', 'card', 'credit']).optional(),
+  restocked: z.boolean().optional(),
+  shiftId: z.string().optional(),
+  createdAt: z.string().datetime().optional(),
+  // Omit items for a full refund; supply them for a partial one.
+  items: z.array(refundItemInputSchema).min(1).optional(),
+});
+
+export type CreateRefundRequest = z.infer<typeof createRefundSchema>;
 
