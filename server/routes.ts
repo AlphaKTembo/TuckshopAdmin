@@ -1081,8 +1081,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Access denied" });
       }
 
-      const updates = insertShopSchema.partial().parse(req.body);
-      const updatedShop = await storage.updateShop(req.params.id, updates);
+      // An owner may edit how their shop presents itself and nothing
+      // else. The permissive partial schema also covers commission,
+      // credit limit, risk score and KYC status, which a shop must never
+      // be able to set for itself.
+      const OwnerEditableShop = z.object({
+        name: z.string().min(1).max(120).optional(),
+        description: z.string().max(500).nullish(),
+        address: z.string().min(1).max(200).optional(),
+        city: z.string().min(1).max(80).optional(),
+        country: z.string().min(1).max(80).optional(),
+        phone: z.string().max(30).nullish(),
+      });
+
+      const updates = req.user?.role === 'admin'
+        ? insertShopSchema.partial().parse(req.body)
+        : OwnerEditableShop.parse(req.body);
+      const updatedShop = await storage.updateShop(req.params.id, updates as any);
       res.json(updatedShop);
     } catch (error) {
       res.status(400).json({ message: "Invalid update data" });
@@ -1109,9 +1124,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         } else if (userRole === 'shop_owner') {
           const shop = await storage.getShop(shopId);
           hasAccess = shop && shop.ownerId === userId;
-        } else if (userRole === 'branch_manager' || userRole === 'cashier') {
-          const branches = await storage.getBranchesByManager(userId);
-          hasAccess = branches.some(branch => branch.shopId === shopId);
+        } else if (userRole === 'employee') {
+          hasAccess = req.user!.shopId === shopId;
         }
 
         if (!hasAccess) {
@@ -1130,13 +1144,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
             return res.status(404).json({ message: "No shop found" });
           }
           result = await storage.getShopTransactions(shops[0].id, page, limit);
-        } else if (userRole === 'branch_manager' || userRole === 'cashier') {
-          // For branch staff, get transactions from their branch's shop
-          const branches = await storage.getBranchesByManager(userId);
-          if (branches.length === 0) {
-            return res.status(404).json({ message: "No branch found for user" });
+        } else if (userRole === 'employee') {
+          // Cashiers see their shop's sales, which is what the refund
+          // flow needs to find the original sale.
+          const employeeShopId = req.user!.shopId;
+          if (!employeeShopId) {
+            return res.status(404).json({ message: "No shop found for this account" });
           }
-          result = await storage.getShopTransactions(branches[0].shopId, page, limit);
+          result = await storage.getShopTransactions(employeeShopId, page, limit);
         } else {
           return res.status(403).json({ message: "Access denied" });
         }
@@ -1159,8 +1174,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Shop not found" });
       }
 
-      if (req.user?.role !== 'admin' && shop.ownerId !== req.user?.userId) {
+      // A cashier sells on their employer's shop, so ownership alone is
+      // not enough: an employee is allowed in when the transaction is for
+      // the shop they are attached to.
+      const isOwner = shop.ownerId === req.user?.userId;
+      const isShopEmployee = req.user?.role === 'employee' &&
+        req.user?.shopId === transactionData.shopId;
+      if (req.user?.role !== 'admin' && !isOwner && !isShopEmployee) {
         return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Attribution is taken from the token, never from the body, so a
+      // sale cannot be pinned on someone else.
+      transactionData.userId = req.user!.userId;
+
+      // A shift id from an offline queue may name a till that never
+      // reached the server. Dropping it beats failing the whole sale —
+      // the money is what matters, the till link is bookkeeping.
+      if (transactionData.shiftId) {
+        const shift = await storage.getShift(transactionData.shiftId);
+        if (!shift || shift.shopId !== transactionData.shopId) {
+          transactionData.shiftId = null;
+        }
       }
 
       // Generate reference if not provided
@@ -1413,18 +1448,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Shop-scoped products endpoint for easy access
   app.get("/api/products", authenticateToken, async (req, res) => {
     try {
-      if (!['shop_owner', 'shop_owner'].includes(req.user?.role || '')) {
+      // A cashier cannot sell what they cannot see, so employees read the
+      // catalogue of the shop they are attached to. Writing is still
+      // owner-only, enforced on the POST/PUT/DELETE routes below.
+      if (!['shop_owner', 'employee'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Access denied" });
       }
 
-      // Get shop owned by user
-      const shops = await storage.getShopsByOwner(req.user.userId);
-      if (shops.length === 0) {
+      const shopId = await resolveShopId(req);
+      if (!shopId) {
         return res.status(404).json({ message: "No shop found" });
       }
 
-      const shop = shops[0];
-      const products = await storage.getShopProducts(shop.id);
+      const products = await storage.getShopProducts(shopId);
       res.json(products);
     } catch (error) {
       console.error("Error fetching products:", error);
@@ -2372,6 +2408,100 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       console.error('[loan-apply] error:', error?.message || error);
       return res.status(500).json({ message: 'Could not submit loan application. Please try again.' });
+    }
+  });
+
+  app.get("/api/shop/loans/:id/repayments", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: 'No shop found for this user' });
+      }
+      const loan = await storage.getLoan(req.params.id);
+      if (!loan || loan.shopId !== shops[0].id) {
+        return res.status(404).json({ message: 'Loan not found' });
+      }
+      const repayments = await storage.getLoanRepayments(loan.id);
+      res.json({ repayments, total: repayments.length });
+    } catch (error: any) {
+      console.error('[loan-repayments] error:', error?.message || error);
+      res.status(500).json({ message: 'Failed to load repayments' });
+    }
+  });
+
+  // Paying a loan back by hand, as opposed to the automatic deduction
+  // from sales. Used both for a top-up payment and for settling a loan
+  // early, which is the same operation with the full outstanding amount.
+  app.post("/api/shop/loans/:id/repay", authenticateToken, async (req, res) => {
+    try {
+      if (req.user?.role !== 'shop_owner') {
+        return res.status(403).json({ message: 'Only shop owners can repay loans' });
+      }
+
+      const shops = await storage.getShopsByOwner(req.user.userId);
+      if (shops.length === 0) {
+        return res.status(404).json({ message: 'No shop found for this user' });
+      }
+      const shop = shops[0];
+
+      const loan = await storage.getLoan(req.params.id);
+      if (!loan || loan.shopId !== shop.id) {
+        return res.status(404).json({ message: 'Loan not found' });
+      }
+      if (!['disbursed', 'repaying'].includes(loan.status as string)) {
+        return res.status(409).json({
+          message: 'Only a disbursed loan can be repaid.',
+        });
+      }
+
+      const RepaySchema = z.object({
+        amount: z.coerce.number().positive().max(1_000_000),
+        reference: z.string().max(120).optional(),
+      });
+      const input = RepaySchema.parse(req.body);
+
+      const totalAmount = parseFloat(loan.totalAmount || '0');
+      const alreadyRepaid = parseFloat(loan.repaidAmount || '0');
+      const outstanding = Math.max(totalAmount - alreadyRepaid, 0);
+      if (outstanding <= 0) {
+        return res.status(409).json({ message: 'This loan is already settled.' });
+      }
+      // Overpaying is capped rather than rejected: a merchant paying "the
+      // rest of it" in cash should not be blocked by a rounding cent.
+      const amount = Math.min(input.amount, outstanding);
+
+      const repayment = await storage.createLoanRepayment({
+        loanId: loan.id,
+        amount: amount.toFixed(2),
+        method: 'manual_payment',
+        reference: input.reference || `MAN-${Date.now()}`,
+      } as any);
+
+      const newRepaid = alreadyRepaid + amount;
+      const settled = newRepaid >= totalAmount - 0.005;
+      const updated = await storage.updateLoan(loan.id, {
+        repaidAmount: newRepaid.toFixed(2),
+        status: settled ? 'completed' : 'repaying',
+      } as any);
+
+      return res.status(201).json({
+        loan: updated,
+        repayment,
+        outstanding: Math.max(totalAmount - newRepaid, 0).toFixed(2),
+        settled,
+      });
+    } catch (error: any) {
+      if (error instanceof ZodError) {
+        return res.status(400).json({
+          message: 'Invalid repayment',
+          issues: error.flatten().fieldErrors,
+        });
+      }
+      console.error('[loan-repay] error:', error?.message || error);
+      return res.status(500).json({ message: 'Could not record the repayment. Please try again.' });
     }
   });
 
@@ -4272,9 +4402,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
 
       const openShift = await storage.getOpenShiftForUser(shopId, employee.id);
+      // The shop name heads the receipts a cashier prints, and they never
+      // call /api/shops, so it is handed over at sign-in.
+      const shop = await storage.getShop(shopId);
 
       res.json({
         token,
+        shop: shop ? { id: shop.id, name: shop.name } : null,
         user: {
           id: employee.id,
           username: employee.username,
@@ -4421,6 +4555,126 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ---- Customers and loyalty points ----
+  //
+  // A customer belongs to the platform, not to one shop: the same phone
+  // number walking into a second tuckshop should find their points.
+  // Cashiers need these, so employees are allowed.
+
+  app.get("/api/shop/customers/lookup", authenticateToken, async (req, res) => {
+    try {
+      const phone = (req.query.phone as string || '').trim();
+      if (phone.length < 6) {
+        return res.status(400).json({ message: "Enter a full phone number" });
+      }
+      const customer = await storage.getCustomerByPhone(phone);
+      if (!customer) {
+        return res.json({ customer: null });
+      }
+      const rewards = await storage.getCustomerRewardsTransactions(customer.id);
+      res.json({ customer, rewards });
+    } catch (error: any) {
+      console.error('[customers:lookup] error:', error?.message || error);
+      res.status(500).json({ message: "Failed to look up customer" });
+    }
+  });
+
+  app.post("/api/shop/customers", authenticateToken, async (req, res) => {
+    try {
+      const CustomerInput = z.object({
+        phone: z.string().min(6).max(30),
+        firstName: z.string().max(80).optional(),
+        lastName: z.string().max(80).optional(),
+        email: z.string().email().max(160).optional(),
+      });
+      const input = CustomerInput.parse(req.body);
+
+      // Signing up someone who already exists is the normal case at a
+      // till, so this returns the existing record instead of failing on
+      // the unique phone.
+      const existing = await storage.getCustomerByPhone(input.phone);
+      if (existing) {
+        return res.status(200).json({ customer: existing, alreadyExisted: true });
+      }
+
+      const customer = await storage.createCustomer({
+        phone: input.phone,
+        firstName: input.firstName || null,
+        lastName: input.lastName || null,
+        email: input.email || null,
+      } as any);
+      res.status(201).json({ customer });
+    } catch (error: any) {
+      if (error instanceof ZodError) {
+        return res.status(400).json({ message: "Invalid customer details", issues: error.flatten().fieldErrors });
+      }
+      console.error('[customers:create] error:', error?.message || error);
+      res.status(500).json({ message: "Failed to save customer" });
+    }
+  });
+
+  app.post("/api/shop/customers/:id/points", authenticateToken, async (req, res) => {
+    try {
+      const shopId = await resolveShopId(req);
+      if (!shopId) {
+        return res.status(404).json({ message: "No shop found for this account" });
+      }
+
+      const PointsInput = z.object({
+        // Client-generated so a retried offline award is not paid twice.
+        id: z.string().min(1).optional(),
+        purchaseAmount: z.coerce.number().min(0).max(1_000_000),
+        points: z.coerce.number().int().min(0).max(1_000_000),
+        transactionId: z.string().optional(),
+        description: z.string().max(200).optional(),
+      });
+      const input = PointsInput.parse(req.body);
+
+      const customer = await storage.getCustomer(req.params.id);
+      if (!customer) {
+        return res.status(404).json({ message: "Customer not found" });
+      }
+
+      // A till that lost signal will retry the award it already queued.
+      // Recognising the id it generated is what stops the customer being
+      // credited twice for one purchase.
+      if (input.id) {
+        const already = await storage.getRewardsTransaction(input.id);
+        if (already) {
+          return res.status(200).json({ customer, reward: already, duplicate: true });
+        }
+      }
+
+      const reward = await storage.createRewardsTransaction({
+        ...(input.id ? { id: input.id } : {}),
+        customerId: customer.id,
+        shopId,
+        // A sale that has not synced yet must not break the award, so an
+        // unknown transaction id is simply not linked.
+        transactionId: input.transactionId && await storage.getTransaction(input.transactionId)
+          ? input.transactionId
+          : null,
+        pointsEarned: input.points,
+        purchaseAmount: input.purchaseAmount.toFixed(2),
+        description: input.description || 'Points earned from purchase',
+      } as any);
+
+      const updated = await storage.updateCustomerPoints(
+        customer.id,
+        input.points,
+        input.purchaseAmount,
+      );
+
+      res.status(201).json({ customer: updated, reward });
+    } catch (error: any) {
+      if (error instanceof ZodError) {
+        return res.status(400).json({ message: "Invalid points award", issues: error.flatten().fieldErrors });
+      }
+      console.error('[customers:points] error:', error?.message || error);
+      res.status(500).json({ message: "Failed to award points" });
+    }
+  });
+
   // ---- Refunds ----
 
   app.post("/api/shop/refunds", authenticateToken, async (req, res) => {
@@ -4496,14 +4750,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      const shift = await storage.getOpenShiftForUser(shopId, req.user!.userId);
+      const openShift = await storage.getOpenShiftForUser(shopId, req.user!.userId);
+
+      // Same reasoning as on sales: a till id that never made it to the
+      // server must not sink the refund. Fall back to the open till.
+      let shiftId: string | null = openShift?.id || null;
+      if (input.shiftId) {
+        const named = await storage.getShift(input.shiftId);
+        if (named && named.shopId === shopId) {
+          shiftId = named.id;
+        }
+      }
 
       const refund = await storage.createRefund({
         ...(input.id ? { id: input.id } : {}),
         shopId,
         transactionId: original.id,
         userId: req.user!.userId,
-        shiftId: input.shiftId || shift?.id || null,
+        shiftId,
         type: isPartial ? 'partial' : 'full',
         amount: amount.toFixed(2),
         paymentMethod: input.paymentMethod || original.paymentMethod,

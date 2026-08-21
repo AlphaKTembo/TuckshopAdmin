@@ -114,11 +114,13 @@ export interface IStorage {
   getShopSalesStability(shopId: string, days: number): Promise<number>;
 
   // Customer rewards management
+  getCustomer(id: string): Promise<Customer | undefined>;
   getCustomerByPhone(phone: string): Promise<Customer | undefined>;
   createCustomer(customer: InsertCustomer): Promise<Customer>;
   updateCustomer(id: string, updates: Partial<InsertCustomer>): Promise<Customer>;
   updateCustomerPoints(customerId: string, pointsToAdd: number, totalSpentToAdd: number): Promise<Customer>;
   createRewardsTransaction(transaction: InsertRewardsTransaction): Promise<RewardsTransaction>;
+  getRewardsTransaction(id: string): Promise<RewardsTransaction | undefined>;
   getCustomerRewardsTransactions(customerId: string): Promise<RewardsTransaction[]>;
   getShopRepaymentHistory(shopId: string): Promise<{ totalLoans: number; repaidOnTime: number; averageRepaymentDays: number }>;
 
@@ -1075,6 +1077,15 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Customer rewards management implementation
+  async getCustomer(id: string): Promise<Customer | undefined> {
+    const result = await db.select()
+      .from(customers)
+      .where(eq(customers.id, id))
+      .limit(1);
+
+    return result[0];
+  }
+
   async getCustomerByPhone(phone: string): Promise<Customer | undefined> {
     const result = await db.select()
       .from(customers)
@@ -1106,6 +1117,15 @@ export class DatabaseStorage implements IStorage {
       .values(transaction)
       .returning();
     
+    return result[0];
+  }
+
+  async getRewardsTransaction(id: string): Promise<RewardsTransaction | undefined> {
+    const result = await db.select()
+      .from(rewardsTransactions)
+      .where(eq(rewardsTransactions.id, id))
+      .limit(1);
+
     return result[0];
   }
 
