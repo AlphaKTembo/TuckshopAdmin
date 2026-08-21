@@ -1,15 +1,18 @@
 import {
-  users, shops, transactions, products, saleItems, loans, loanRepayments,
+  users, shops, transactions, products, catalogProducts, saleItems, loans, loanRepayments,
   mobileMoneyConfigs, systemSettings, expenses, cohortPolicies, riskAssessments,
+  customers, rewardsTransactions,
   type User, type InsertUser, type Shop, type InsertShop,
   type Transaction, type InsertTransaction, type Product, type InsertProduct,
+  type CatalogProduct, type InsertCatalogProduct,
   type SaleItem, type InsertSaleItem, type Loan, type InsertLoan,
   type LoanRepayment, type InsertLoanRepayment, type MobileMoneyConfig,
   type InsertMobileMoneyConfig, type SystemSetting, type InsertSystemSetting,
   type Expense, type InsertExpense, type CohortPolicy, type InsertCohortPolicy,
-  type RiskAssessment, type InsertRiskAssessment
+  type RiskAssessment, type InsertRiskAssessment, type Customer, type InsertCustomer,
+  type RewardsTransaction, type InsertRewardsTransaction
 } from "@shared/schema";
-import { db } from "./db";
+import { db, pool } from "./db";
 import { eq, desc, and, gte, lte, sum, count, avg, sql, or, like, asc, inArray } from "drizzle-orm";
 
 export interface IStorage {
@@ -17,6 +20,10 @@ export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   getUserByEmail(email: string): Promise<User | undefined>;
+  getUserByPhone(phone: string): Promise<User | undefined>;
+  getUserByActivationCode(code: string): Promise<User | undefined>;
+  setUserActivationCode(userId: string, code: string): Promise<User>;
+  getAllUsers(page?: number, limit?: number): Promise<{ users: User[], total: number }>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(id: string, updates: Partial<InsertUser>): Promise<User>;
 
@@ -41,6 +48,14 @@ export interface IStorage {
   createProduct(product: InsertProduct): Promise<Product>;
   updateProduct(id: string, updates: Partial<InsertProduct>): Promise<Product>;
   deleteProduct(id: string): Promise<void>;
+
+  // Shared product catalog (CSV-seeded master list)
+  getCatalogProduct(id: string): Promise<CatalogProduct | undefined>;
+  searchCatalogProducts(query: string, opts?: { category?: string; limit?: number }): Promise<CatalogProduct[]>;
+  listCatalogProducts(opts?: { category?: string; limit?: number; offset?: number }): Promise<{ items: CatalogProduct[]; total: number }>;
+  createCatalogProduct(product: InsertCatalogProduct): Promise<CatalogProduct>;
+  upsertCatalogProductByBarcode(product: InsertCatalogProduct): Promise<CatalogProduct>;
+  bulkCreateCatalogProducts(products: InsertCatalogProduct[]): Promise<{ created: number; updated: number }>;
 
   // Sale items
   createSaleItem(saleItem: InsertSaleItem): Promise<SaleItem>;
@@ -95,6 +110,14 @@ export interface IStorage {
   getShopSalesLast14Days(shopId: string): Promise<number>;
   getShopSalesLast30Days(shopId: string): Promise<number>;
   getShopSalesStability(shopId: string, days: number): Promise<number>;
+
+  // Customer rewards management
+  getCustomerByPhone(phone: string): Promise<Customer | undefined>;
+  createCustomer(customer: InsertCustomer): Promise<Customer>;
+  updateCustomer(id: string, updates: Partial<InsertCustomer>): Promise<Customer>;
+  updateCustomerPoints(customerId: string, pointsToAdd: number, totalSpentToAdd: number): Promise<Customer>;
+  createRewardsTransaction(transaction: InsertRewardsTransaction): Promise<RewardsTransaction>;
+  getCustomerRewardsTransactions(customerId: string): Promise<RewardsTransaction[]>;
   getShopRepaymentHistory(shopId: string): Promise<{ totalLoans: number; repaidOnTime: number; averageRepaymentDays: number }>;
 
   // Analytics and reporting
@@ -126,6 +149,39 @@ export class DatabaseStorage implements IStorage {
   async getUserByEmail(email: string): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.email, email));
     return user || undefined;
+  }
+
+  async getUserByPhone(phone: string): Promise<User | undefined> {
+    const normalised = phone.replace(/[\s\-()]/g, '');
+    const [user] = await db.select().from(users).where(eq(users.phone, normalised));
+    return user || undefined;
+  }
+
+  async getUserByActivationCode(code: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.activationCode, code));
+    return user || undefined;
+  }
+
+  async setUserActivationCode(userId: string, code: string): Promise<User> {
+    const [user] = await db.update(users)
+      .set({ activationCode: code, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+      .returning();
+    return user;
+  }
+
+  async getAllUsers(page = 1, limit = 50): Promise<{ users: User[], total: number }> {
+    const offset = (page - 1) * limit;
+    
+    const [usersResult, totalResult] = await Promise.all([
+      db.select().from(users).limit(limit).offset(offset).orderBy(desc(users.createdAt)),
+      db.select({ count: count() }).from(users)
+    ]);
+    
+    return {
+      users: usersResult,
+      total: totalResult[0].count
+    };
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
@@ -394,6 +450,97 @@ export class DatabaseStorage implements IStorage {
       .where(eq(products.id, id));
   }
 
+
+  // ---- Shared product catalog ----
+
+  async getCatalogProduct(id: string): Promise<CatalogProduct | undefined> {
+    const [row] = await db.select().from(catalogProducts).where(eq(catalogProducts.id, id));
+    return row || undefined;
+  }
+
+  async searchCatalogProducts(query: string, opts: { category?: string; limit?: number } = {}): Promise<CatalogProduct[]> {
+    const limit = Math.min(Math.max(opts.limit ?? 40, 1), 100);
+    const q = (query || '').trim();
+    const conditions = [eq(catalogProducts.isActive, true)];
+    if (opts.category) {
+      conditions.push(eq(catalogProducts.category, opts.category));
+    }
+    if (q) {
+      const likeQ = '%' + q.replace(/[%_]/g, '') + '%';
+      conditions.push(or(
+        sql`lower(${catalogProducts.name}) like lower(${likeQ})`,
+        sql`lower(coalesce(${catalogProducts.barcode}, '')) like lower(${likeQ})`,
+        sql`lower(coalesce(${catalogProducts.category}, '')) like lower(${likeQ})`,
+        sql`lower(coalesce(${catalogProducts.description}, '')) like lower(${likeQ})`,
+      )!);
+    }
+    return await db.select().from(catalogProducts)
+      .where(and(...conditions))
+      .orderBy(asc(catalogProducts.name))
+      .limit(limit);
+  }
+
+  async listCatalogProducts(opts: { category?: string; limit?: number; offset?: number } = {}): Promise<{ items: CatalogProduct[]; total: number }> {
+    const limit = Math.min(Math.max(opts.limit ?? 50, 1), 200);
+    const offset = Math.max(opts.offset ?? 0, 0);
+    const conditions = [eq(catalogProducts.isActive, true)];
+    if (opts.category) conditions.push(eq(catalogProducts.category, opts.category));
+    const where = and(...conditions);
+    const [{ value: total }] = await db.select({ value: count() }).from(catalogProducts).where(where);
+    const items = await db.select().from(catalogProducts)
+      .where(where)
+      .orderBy(asc(catalogProducts.name))
+      .limit(limit)
+      .offset(offset);
+    return { items, total: Number(total) || 0 };
+  }
+
+  async createCatalogProduct(insert: InsertCatalogProduct): Promise<CatalogProduct> {
+    const [row] = await db.insert(catalogProducts).values({
+      ...insert,
+      updatedAt: new Date(),
+    }).returning();
+    return row;
+  }
+
+  async upsertCatalogProductByBarcode(insert: InsertCatalogProduct): Promise<CatalogProduct> {
+    if (insert.barcode) {
+      const [existing] = await db.select().from(catalogProducts)
+        .where(and(eq(catalogProducts.barcode, insert.barcode), eq(catalogProducts.isActive, true)))
+        .limit(1);
+      if (existing) {
+        const [row] = await db.update(catalogProducts)
+          .set({ ...insert, updatedAt: new Date() })
+          .where(eq(catalogProducts.id, existing.id))
+          .returning();
+        return row;
+      }
+    }
+    return this.createCatalogProduct(insert);
+  }
+
+  async bulkCreateCatalogProducts(items: InsertCatalogProduct[]): Promise<{ created: number; updated: number }> {
+    let created = 0;
+    let updated = 0;
+    for (const item of items) {
+      if (item.barcode) {
+        const [existing] = await db.select().from(catalogProducts)
+          .where(eq(catalogProducts.barcode, item.barcode))
+          .limit(1);
+        if (existing) {
+          await db.update(catalogProducts)
+            .set({ ...item, isActive: true, updatedAt: new Date() })
+            .where(eq(catalogProducts.id, existing.id));
+          updated++;
+          continue;
+        }
+      }
+      await db.insert(catalogProducts).values({ ...item, updatedAt: new Date() });
+      created++;
+    }
+    return { created, updated };
+  }
+
   // Sale items
   async createSaleItem(insertSaleItem: InsertSaleItem): Promise<SaleItem> {
     const [saleItem] = await db.insert(saleItems).values(insertSaleItem).returning();
@@ -411,9 +558,14 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getShopLoans(shopId: string): Promise<Loan[]> {
-    return await db.select().from(loans)
-      .where(eq(loans.shopId, shopId))
-      .orderBy(desc(loans.createdAt));
+    try {
+      return await db.select().from(loans)
+        .where(eq(loans.shopId, shopId))
+        .orderBy(desc(loans.createdAt));
+    } catch (error) {
+      console.error(`Error fetching loans for shop ${shopId}:`, error);
+      return [];
+    }
   }
 
   async getAllLoans(status?: string, page = 1, limit = 20): Promise<{ loans: Loan[], total: number }> {
@@ -507,10 +659,28 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateSystemSetting(key: string, value: string, updatedBy?: string): Promise<SystemSetting> {
+    console.log(`[DEBUG] Updating system setting: ${key} = ${value}`);
+    
+    // First try to update existing setting
     const [setting] = await db.update(systemSettings)
       .set({ value, updatedBy, updatedAt: new Date() })
       .where(eq(systemSettings.key, key))
       .returning();
+    
+    console.log(`[DEBUG] Update result:`, setting);
+    
+    // If no existing setting found, create a new one
+    if (!setting) {
+      console.log(`[DEBUG] No existing setting found, creating new one`);
+      const newSetting = await this.createSystemSetting({
+        key,
+        value,
+        updatedBy: updatedBy || 'system'
+      });
+      console.log(`[DEBUG] Created new setting:`, newSetting);
+      return newSetting;
+    }
+    
     return setting;
   }
 
@@ -761,38 +931,40 @@ export class DatabaseStorage implements IStorage {
     const fourteenDaysAgo = new Date();
     fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
 
-    const result = await db.select({ 
-      total: sum(transactions.amount) 
-    })
-    .from(transactions)
-    .where(
-      and(
-        eq(transactions.shopId, shopId),
-        eq(transactions.status, 'completed'),
-        gte(transactions.createdAt, fourteenDaysAgo)
-      )
+    console.log(`[DEBUG] getShopSalesLast14Days for shop ${shopId}, date filter: ${fourteenDaysAgo}`);
+
+    // Use pool.query directly for raw SQL
+    const result = await pool.query(
+      `SELECT COALESCE(SUM(CAST(amount AS DECIMAL)), 0) as total
+       FROM transactions 
+       WHERE shop_id = $1
+       AND status = 'completed'
+       AND created_at >= $2`,
+      [shopId, fourteenDaysAgo]
     );
 
-    return Number(result[0]?.total || 0);
+    const totalSales = Number(result.rows[0]?.total || 0);
+    console.log(`[DEBUG] getShopSalesLast14Days result: ${totalSales}`);
+    
+    return totalSales;
   }
 
   async getShopSalesLast30Days(shopId: string): Promise<number> {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-    const result = await db.select({ 
-      total: sum(transactions.amount) 
-    })
-    .from(transactions)
-    .where(
-      and(
-        eq(transactions.shopId, shopId),
-        eq(transactions.status, 'completed'),
-        gte(transactions.createdAt, thirtyDaysAgo)
-      )
+    // Use pool.query directly for raw SQL
+    const result = await pool.query(
+      `SELECT COALESCE(SUM(CAST(amount AS DECIMAL)), 0) as total
+       FROM transactions 
+       WHERE shop_id = $1
+       AND status = 'completed'
+       AND created_at >= $2`,
+      [shopId, thirtyDaysAgo]
     );
 
-    return Number(result[0]?.total || 0);
+    const totalSales = Number(result.rows[0]?.total || 0);
+    return totalSales;
   }
 
   async getShopSalesStability(shopId: string, days: number = 30): Promise<number> {
@@ -869,6 +1041,76 @@ export class DatabaseStorage implements IStorage {
       repaidOnTime,
       averageRepaymentDays
     };
+  }
+
+  // Customer rewards management implementation
+  async getCustomerByPhone(phone: string): Promise<Customer | undefined> {
+    const result = await db.select()
+      .from(customers)
+      .where(eq(customers.phone, phone))
+      .limit(1);
+    
+    return result[0];
+  }
+
+  async createCustomer(customer: InsertCustomer): Promise<Customer> {
+    const result = await db.insert(customers)
+      .values(customer)
+      .returning();
+    
+    return result[0];
+  }
+
+  async updateCustomer(id: string, updates: Partial<InsertCustomer>): Promise<Customer> {
+    const result = await db.update(customers)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(customers.id, id))
+      .returning();
+    
+    return result[0];
+  }
+
+  async createRewardsTransaction(transaction: InsertRewardsTransaction): Promise<RewardsTransaction> {
+    const result = await db.insert(rewardsTransactions)
+      .values(transaction)
+      .returning();
+    
+    return result[0];
+  }
+
+  async getCustomerRewardsTransactions(customerId: string): Promise<RewardsTransaction[]> {
+    return await db.select()
+      .from(rewardsTransactions)
+      .where(eq(rewardsTransactions.customerId, customerId))
+      .orderBy(desc(rewardsTransactions.createdAt));
+  }
+
+  async updateCustomerPoints(customerId: string, pointsToAdd: number, totalSpentToAdd: number): Promise<Customer> {
+    // Get current customer data
+    const customer = await db.select()
+      .from(customers)
+      .where(eq(customers.id, customerId))
+      .limit(1);
+
+    if (!customer[0]) {
+      throw new Error('Customer not found');
+    }
+
+    const currentPoints = customer[0].totalPoints || 0;
+    const currentSpent = parseFloat(customer[0].totalSpent || '0');
+
+    // Update customer with new points and total spent
+    const result = await db.update(customers)
+      .set({
+        totalPoints: currentPoints + pointsToAdd,
+        totalSpent: (currentSpent + totalSpentToAdd).toFixed(2),
+        lastPurchase: new Date(),
+        updatedAt: new Date()
+      })
+      .where(eq(customers.id, customerId))
+      .returning();
+
+    return result[0];
   }
 }
 
