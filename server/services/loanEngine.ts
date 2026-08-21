@@ -1,4 +1,6 @@
-import { storage } from '../storage';
+import { storage } from "../storage";
+import { pool } from "../db";
+import type { Shop } from "@shared/schema";
 
 interface RiskAssessment {
   score: number;
@@ -77,6 +79,29 @@ class LoanEngine {
         throw new Error('Shop not found');
       }
 
+      // Check minimum trading period requirement
+      const minTradingWeeks = await this.getMinimumTradingWeeks();
+      const tradingPeriodCheck = await this.checkMinimumTradingPeriod(shopId, minTradingWeeks);
+      
+      // Get actual sales data regardless of trading period
+      const sales14Days = await storage.getShopSalesLast14Days(shopId);
+      
+      if (!tradingPeriodCheck.meetsRequirement) {
+        return {
+          isEligible: false,
+          maxAmount: "0",
+          interestRate: 0,
+          riskScore: 0,
+          reason: tradingPeriodCheck.reason,
+          salesHistory: {
+            averageMonthlySales: sales14Days.toFixed(2),
+            salesConsistency: 0,
+            growthTrend: 0
+          },
+          tradingPeriod: tradingPeriodCheck
+        };
+      }
+
       // Get transaction data for sales analysis (last 2 weeks)
       const { transactions } = await storage.getShopTransactions(shopId, 1, 1000);
       const completedTransactions = transactions.filter(t => t.status === 'completed');
@@ -92,8 +117,11 @@ class LoanEngine {
 
       const last2WeeksSales = last2WeeksTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
 
-      // Determine eligibility - simplified for tuckshops, only based on sales
-      const isEligible = last2WeeksSales >= 50; // Minimum $50 in last 2 weeks
+      // Check sales requirement
+      const meetsSalesRequirement = last2WeeksSales >= 50;
+      
+      // Shop is eligible for admin review if they meet both trading period and sales requirements
+      const qualifiesForReview = meetsSalesRequirement;
 
       // Calculate max loan amount (75% of last 2 weeks sales)
       const maxAmount = Math.min(last2WeeksSales * 0.75, 5000); // Max 75% of 2-week sales or $5k
@@ -102,20 +130,22 @@ class LoanEngine {
       const interestRate = 10;
 
       return {
-        isEligible,
+        isEligible: false, // No longer auto-eligible, requires admin approval
+        qualifiesForReview: qualifiesForReview,
         maxAmount: maxAmount.toString(),
         interestRate: Math.round(interestRate * 100) / 100,
         riskScore: 75, // Simplified scoring for tuckshops
-        reason: isEligible
-          ? `Great news! With $${last2WeeksSales.toFixed(2)} in sales over the last 2 weeks, you can borrow up to 75% of your recent sales.`
+        reason: qualifiesForReview
+          ? `Shop qualifies for loan review! With ${last2WeeksSales.toFixed(2)} in sales over the last 2 weeks and ${tradingPeriodCheck.weeksTrading} weeks of trading history, this shop is ready for admin evaluation.`
           : last2WeeksSales < 50
-            ? `You need at least $50 in sales over the last 2 weeks to qualify. Current 2-week sales: $${last2WeeksSales.toFixed(2)}. Keep making sales to unlock financing!`
+            ? `You need at least 50 in sales over the last 2 weeks to qualify for review. Current 2-week sales: ${last2WeeksSales.toFixed(2)}. Keep making sales!`
             : 'Keep building your sales to unlock business financing options.',
         salesHistory: {
           averageMonthlySales: last2WeeksSales.toString(),
           salesConsistency: 80, // Simplified positive score
           growthTrend: 5 // Simplified positive growth
-        }
+        },
+        tradingPeriod: tradingPeriodCheck
       };
     } catch (error) {
       console.error('Loan eligibility assessment error:', error);
@@ -226,6 +256,107 @@ class LoanEngine {
     const riskMultiplier = riskScore / 100;
 
     return Math.min(baseAmount * riskMultiplier, 100000); // Max $1000
+  }
+
+  private async getMinimumTradingWeeks(): Promise<number> {
+    try {
+      // Get the minimum trading weeks setting from system settings
+      const setting = await storage.getSystemSetting('minimum_trading_weeks');
+      return setting ? parseInt(setting.value) : 4; // Default to 4 weeks
+    } catch (error) {
+      console.error('Error getting minimum trading weeks setting:', error);
+      return 4; // Default fallback
+    }
+  }
+
+  private async checkMinimumTradingPeriod(shopId: string, minWeeks: number): Promise<{
+    meetsRequirement: boolean;
+    weeksTrading: number;
+    reason: string;
+  }> {
+    try {
+      const shop = await storage.getShop(shopId);
+      if (!shop) {
+        return {
+          meetsRequirement: false,
+          weeksTrading: 0,
+          reason: 'Shop not found'
+        };
+      }
+
+      // Get the shop's first transaction to determine actual trading start
+      // Use raw SQL to get the oldest transaction
+      const firstTransactionResult = await pool.query(
+        `SELECT MIN(created_at) as first_transaction_date
+         FROM transactions 
+         WHERE shop_id = $1 AND status = 'completed'`,
+        [shopId]
+      );
+      
+      const firstTransactionDate = firstTransactionResult.rows[0]?.first_transaction_date;
+      
+      // Use first transaction date or shop creation date, whichever is later
+      const tradingStartDate = firstTransactionDate 
+        ? new Date(Math.max(new Date(firstTransactionDate).getTime(), new Date(shop.createdAt).getTime()))
+        : new Date(shop.createdAt);
+
+      const now = new Date();
+      const weeksTrading = Math.floor((now.getTime() - tradingStartDate.getTime()) / (1000 * 60 * 60 * 24 * 7));
+      
+      const meetsRequirement = weeksTrading >= minWeeks;
+      
+      return {
+        meetsRequirement,
+        weeksTrading,
+        reason: meetsRequirement 
+          ? `Shop has been trading for ${weeksTrading} weeks (minimum ${minWeeks} weeks required)`
+          : `Shop has only been trading for ${weeksTrading} weeks. Need ${minWeeks - weeksTrading} more weeks to qualify for loan review.`
+      };
+    } catch (error) {
+      console.error('Error checking minimum trading period:', error);
+      return {
+        meetsRequirement: false,
+        weeksTrading: 0,
+        reason: 'Unable to verify trading period'
+      };
+    }
+  }
+
+  async getShopsQualifiedForLoanReview(): Promise<any[]> {
+    try {
+      // Get all active shops
+      const { shops } = await storage.getAllShops();
+      const qualifiedShops = [];
+
+      for (const shop of shops) {
+        if (shop.status !== 'active') continue;
+
+        // Check if shop qualifies for loan review
+        const eligibility = await this.assessLoanEligibility(shop.id);
+        
+        if (eligibility.qualifiesForReview) {
+          // Check if they don't already have an active loan
+          const existingLoans = await storage.getShopLoans(shop.id);
+          const hasActiveLoan = existingLoans.some(loan => 
+            ['pending', 'approved', 'disbursed', 'repaying'].includes(loan.status)
+          );
+
+          if (!hasActiveLoan) {
+            qualifiedShops.push({
+              shop,
+              eligibility,
+              tradingPeriod: eligibility.tradingPeriod,
+              salesData: eligibility.salesHistory
+            });
+          }
+        }
+      }
+
+      return qualifiedShops;
+    } catch (error) {
+      console.error('Error getting shops qualified for loan review:', error);
+      return [];
+    }
   }
 
   async processAutomaticRepayment(shopId: string): Promise<void> {
