@@ -84,7 +84,7 @@ export function Sidebar() {
   
   // Filter navigation based on user role
   const filteredNavigation = navigation.filter(item => {
-    if (user?.role === 'shop_owner' || user?.role === 'business_owner') {
+    if (user?.role === 'shop_owner') {
       // Shop owners can access their dashboard, transactions, products, and loans
       return ['Dashboard', 'Transactions', 'Products', 'Loans'].includes(item.name);
     } else if (user?.role === 'admin') {
@@ -181,9 +181,7 @@ export function Sidebar() {
               </p>
               <p className="text-xs text-muted-foreground" data-testid="user-role">
                 Logged in as {user?.role === 'admin' ? 'System Administrator' : 
-                 user?.role === 'business_owner' || user?.role === 'shop_owner' ? 'Business Owner' :
-                 user?.role === 'branch_manager' ? 'Branch Manager' :
-                 user?.role === 'cashier' ? 'Cashier' : 'User'}
+                 user?.role === 'shop_owner' ? 'Business Owner' : 'User'}
               </p>
             </div>
             <button

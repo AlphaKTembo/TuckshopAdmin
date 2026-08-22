@@ -14,7 +14,6 @@ import { apiRequest } from "@/lib/queryClient";
 interface Expense {
   id: string;
   shopId: string;
-  branchId?: string;
   category: string;
   description: string;
   amount: string;
@@ -32,7 +31,6 @@ interface ExpenseFormData {
   date: string;
   receipt: string;
   notes: string;
-  branchId: string;
 }
 
 const expenseCategories = [
@@ -66,7 +64,6 @@ export default function Expenses() {
     date: new Date().toISOString().split('T')[0],
     receipt: "",
     notes: "",
-    branchId: ""
   });
 
   // Fetch user's shops to get shopId
@@ -74,14 +71,7 @@ export default function Expenses() {
     queryKey: ["/api/shops"],
   });
 
-  // Fetch branches if user is shop owner
-  const { data: branchesResponse } = useQuery({
-    queryKey: ["/api/branches"],
-    enabled: user?.role === 'shop_owner'
-  });
-
   const shops = (shopsResponse as any)?.shops || [];
-  const branches = branchesResponse || [];
   const shopId = user?.role === 'shop_owner' && shops.length > 0 ? shops[0].id : '';
 
   // Fetch expenses
@@ -106,7 +96,6 @@ export default function Expenses() {
         date: new Date().toISOString().split('T')[0],
         receipt: "",
         notes: "",
-        branchId: ""
       });
       toast({
         title: "Success",
@@ -172,7 +161,6 @@ export default function Expenses() {
       ...formData,
       shopId,
       amount: amount,
-      branchId: formData.branchId || null
     });
   };
 
@@ -282,26 +270,6 @@ export default function Expenses() {
                       data-testid="input-date"
                     />
                   </div>
-                  {branches.length > 0 && (
-                    <div className="space-y-2">
-                      <Label htmlFor="branchId">Branch</Label>
-                      <select
-                        id="branchId"
-                        name="branchId"
-                        value={formData.branchId}
-                        onChange={handleChange}
-                        className="w-full p-2 border rounded-md"
-                        data-testid="select-branch"
-                      >
-                        <option value="">All Branches</option>
-                        {branches.map((branch: any) => (
-                          <option key={branch.id} value={branch.id}>
-                            {branch.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="notes">Notes</Label>

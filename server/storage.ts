@@ -290,111 +290,6 @@ export class DatabaseStorage implements IStorage {
     return shop;
   }
 
-  // Branch management
-  async getBranchById(id: string): Promise<Branch | undefined> {
-    const [branch] = await db.select().from(branches).where(eq(branches.id, id));
-    return branch || undefined;
-  }
-
-  async getAllBranches(): Promise<Branch[]> {
-    return await db.select().from(branches).orderBy(desc(branches.createdAt));
-  }
-
-  async getBranchesByShop(shopId: string): Promise<Branch[]> {
-    return await db.select().from(branches)
-      .where(eq(branches.shopId, shopId))
-      .orderBy(desc(branches.createdAt));
-  }
-
-  async createBranch(insertBranch: InsertBranch): Promise<Branch> {
-    const [branch] = await db.insert(branches).values({
-      ...insertBranch,
-      updatedAt: new Date()
-    }).returning();
-    return branch;
-  }
-
-  async updateBranch(id: string, updates: Partial<InsertBranch>): Promise<Branch> {
-    const [branch] = await db.update(branches)
-      .set({ ...updates, updatedAt: new Date() })
-      .where(eq(branches.id, id))
-      .returning();
-    return branch;
-  }
-
-  async deleteBranch(id: string): Promise<void> {
-    await db.delete(branches).where(eq(branches.id, id));
-  }
-
-  async getBranch(id: string): Promise<Branch | undefined> {
-    return this.getBranchById(id);
-  }
-
-  async getBranchesByShops(shopIds: string[]): Promise<Branch[]> {
-    if (shopIds.length === 0) return [];
-    const result = await db.select()
-      .from(branches)
-      .where(inArray(branches.shopId, shopIds))
-      .orderBy(desc(branches.createdAt));
-    return result;
-  }
-
-  async getBranchesByManager(managerId: string): Promise<Branch[]> {
-    const result = await db.select()
-      .from(branches)
-      .where(eq(branches.managerId, managerId))
-      .orderBy(desc(branches.createdAt));
-    return result;
-  }
-
-  async getBranchTransactions(branchId: string): Promise<Transaction[]> {
-    const result = await db.select()
-      .from(transactions)
-      .where(eq(transactions.branchId, branchId))
-      .orderBy(desc(transactions.createdAt));
-    return result;
-  }
-
-  async getBranchAnalytics(branchId: string): Promise<any> {
-    const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-    // Get branch transactions
-    const branchTransactions = await db.select({
-      amount: transactions.amount,
-      type: transactions.type,
-      status: transactions.status,
-      createdAt: transactions.createdAt
-    }).from(transactions)
-      .where(and(
-        eq(transactions.branchId, branchId),
-        eq(transactions.status, 'completed')
-      ));
-
-    // Calculate metrics
-    const totalSales = branchTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
-
-    const todayTransactions = branchTransactions.filter(t =>
-      t.createdAt >= startOfToday
-    );
-    const todaySales = todayTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
-
-    const monthTransactions = branchTransactions.filter(t =>
-      t.createdAt >= startOfMonth
-    );
-    const monthlySales = monthTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
-
-    return {
-      totalSales: totalSales.toFixed(2),
-      todaySales: todaySales.toFixed(2),
-      monthlySales: monthlySales.toFixed(2),
-      totalTransactions: branchTransactions.length,
-      todayTransactions: todayTransactions.length,
-      monthlyTransactions: monthTransactions.length
-    };
-  }
-
   // Transaction management
   async getTransaction(id: string): Promise<Transaction | undefined> {
     const [transaction] = await db.select().from(transactions).where(eq(transactions.id, id));
@@ -452,12 +347,6 @@ export class DatabaseStorage implements IStorage {
   async getShopProducts(shopId: string): Promise<Product[]> {
     return await db.select().from(products)
       .where(and(eq(products.shopId, shopId), eq(products.isActive, true)))
-      .orderBy(asc(products.name));
-  }
-
-  async getBranchProducts(branchId: string): Promise<Product[]> {
-    return await db.select().from(products)
-      .where(and(eq(products.branchId, branchId), eq(products.isActive, true)))
       .orderBy(asc(products.name));
   }
 
@@ -839,21 +728,6 @@ export class DatabaseStorage implements IStorage {
         .offset(offset)
         .orderBy(desc(expenses.date)),
       db.select({ count: count() }).from(expenses).where(eq(expenses.shopId, shopId))
-    ]);
-
-    return { expenses: expensesResult, total: totalResult[0].count };
-  }
-
-  async getBranchExpenses(branchId: string, page = 1, limit = 20): Promise<{ expenses: Expense[], total: number }> {
-    const offset = (page - 1) * limit;
-
-    const [expensesResult, totalResult] = await Promise.all([
-      db.select().from(expenses)
-        .where(eq(expenses.branchId, branchId))
-        .limit(limit)
-        .offset(offset)
-        .orderBy(desc(expenses.date)),
-      db.select({ count: count() }).from(expenses).where(eq(expenses.branchId, branchId))
     ]);
 
     return { expenses: expensesResult, total: totalResult[0].count };

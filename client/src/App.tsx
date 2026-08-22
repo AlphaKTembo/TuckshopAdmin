@@ -7,8 +7,6 @@ import { AuthProvider, useAuth } from "./hooks/use-auth";
 import Dashboard from "@/pages/dashboard";
 import ShopDashboard from "@/pages/shop-dashboard";
 import Shops from "@/pages/shops";
-import Branches from "@/pages/branches";
-import BranchDashboard from "@/pages/branch-dashboard";
 import Loans from "@/pages/loans";
 import ShopLoans from "@/pages/shop-loans";
 import CohortManagement from "@/pages/cohort-management";
@@ -76,8 +74,6 @@ function Router() {
       <Route path="/login" component={Login} />
       <Route path="/" component={() => <ProtectedRoute component={DashboardRoute} />} />
       <Route path="/shops" component={() => <ProtectedRoute component={Shops} adminOnly={true} />} />
-      <Route path="/branches" component={() => <ProtectedRoute component={Branches} />} />
-      <Route path="/branch-dashboard" component={() => <ProtectedRoute component={BranchDashboard} />} />
       <Route path="/loans" component={() => <ProtectedRoute component={LoansRoute} />} />
       <Route path="/transactions" component={() => <ProtectedRoute component={Transactions} />} />
       <Route path="/airtime-data" component={() => <ProtectedRoute component={AirtimeData} />} />

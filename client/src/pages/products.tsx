@@ -66,16 +66,16 @@ export default function Products() {
   // Fetch user's shops to get shopId
   const { data: shopsResponse } = useQuery({
     queryKey: ["/api/shops"],
-    enabled: ['business_owner', 'shop_owner'].includes(user?.role || '')
+    enabled: user?.role === 'shop_owner'
   });
 
   const shops = (shopsResponse as any)?.shops || [];
-  const shopId = ['business_owner', 'shop_owner'].includes(user?.role || '') && shops.length > 0 ? shops[0].id : null;
+  const shopId = user?.role === 'shop_owner' && shops.length > 0 ? shops[0].id : null;
 
   // Fetch products
   const { data: products = [], isLoading: productsLoading } = useQuery({
     queryKey: ["/api/products"],
-    enabled: ['business_owner', 'shop_owner'].includes(user?.role || '')
+    enabled: user?.role === 'shop_owner'
   });
 
   const typedProducts = products as Product[];

@@ -28,6 +28,13 @@ const COLORS = {
 
 const PIE_COLORS = ['#2563eb', '#059669', '#dc2626', '#7c3aed', '#ea580c'];
 
+/** Shape returned by /api/analytics/transaction-types and /payment-methods. */
+interface BreakdownSlice {
+  name: string;
+  value: number;
+  count: number;
+}
+
 export default function Analytics() {
   const { user } = useAuth();
   const [period, setPeriod] = useState("30");
@@ -71,7 +78,7 @@ export default function Analytics() {
     }
   });
 
-  const { data: transactionTypes, isLoading: transactionTypesLoading } = useQuery({
+  const { data: transactionTypes, isLoading: transactionTypesLoading } = useQuery<BreakdownSlice[]>({
     queryKey: ['/api/analytics/transaction-types'],
     queryFn: async () => {
       const response = await fetch('/api/analytics/transaction-types', {
@@ -84,7 +91,7 @@ export default function Analytics() {
     }
   });
 
-  const { data: paymentMethods, isLoading: paymentMethodsLoading } = useQuery({
+  const { data: paymentMethods, isLoading: paymentMethodsLoading } = useQuery<BreakdownSlice[]>({
     queryKey: ['/api/analytics/payment-methods'],
     queryFn: async () => {
       const response = await fetch('/api/analytics/payment-methods', {
@@ -135,12 +142,12 @@ export default function Analytics() {
   })) || [];
 
   // Process real data for charts
-  const transactionTypeData = (transactionTypes || []).map((item: any, index: number) => ({
+  const transactionTypeData = (transactionTypes || []).map((item, index) => ({
     ...item,
     color: PIE_COLORS[index % PIE_COLORS.length]
   }));
 
-  const paymentMethodData = (paymentMethods || []).map((item: any, index: number) => ({
+  const paymentMethodData = (paymentMethods || []).map((item, index) => ({
     ...item,
     color: PIE_COLORS[index % PIE_COLORS.length]
   }));
