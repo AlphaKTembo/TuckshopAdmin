@@ -40,10 +40,25 @@ export default function Login() {
     setError("");
     
     try {
-      await login(data.username, data.password);
+      const response = await login(data.username, data.password);
+      
+      // Get user role to show appropriate message
+      const storedAuth = localStorage.getItem('auth_token');
+      let userRole = 'admin'; // default
+      if (storedAuth) {
+        try {
+          const payload = JSON.parse(atob(storedAuth.split('.')[1]));
+          userRole = payload.role;
+        } catch (e) {
+          console.warn('Could not parse token for role');
+        }
+      }
+      
       toast({
         title: "Welcome back!",
-        description: "You have successfully logged in to the admin portal."
+        description: `You have successfully logged in to the ${
+          userRole === 'admin' ? 'admin' : 'business'
+        } portal.`
       });
       setLocation("/");
     } catch (error: any) {

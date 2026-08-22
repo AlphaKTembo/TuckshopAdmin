@@ -47,7 +47,8 @@ function LoanCalculator({ loanEligibility }: { loanEligibility: LoanEligibility 
   
   // Calculate daily automatic repayment (10% of daily sales)
   const dailyRepaymentPercentage = 10;
-  const estimatedDailySales = 21; // Based on current metrics
+  const averageMonthlySales = Number(loanEligibility.salesHistory.averageMonthlySales);
+  const estimatedDailySales = averageMonthlySales / 30; // Convert monthly to daily from real sales data
   const dailyRepaymentAmount = (estimatedDailySales * dailyRepaymentPercentage) / 100;
   const estimatedDaysToRepay = Math.ceil(totalRepayment / dailyRepaymentAmount);
 

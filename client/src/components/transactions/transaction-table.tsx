@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { 
   ChevronLeft, 
   ChevronRight,
@@ -10,7 +11,7 @@ import {
   Banknote,
   DollarSign,
   Eye,
-  ExternalLink
+  Copy
 } from "lucide-react";
 
 interface Transaction {
@@ -194,20 +195,124 @@ export function TransactionTable({
                 
                 <TableCell>
                   <div className="flex space-x-1">
-                    <Button 
-                      size="sm" 
-                      variant="outline"
-                      data-testid={`button-view-transaction-${transaction.id}`}
-                    >
-                      <Eye className="w-4 h-4" />
-                    </Button>
+                    <Dialog>
+                      <DialogTrigger asChild>
+                        <Button 
+                          size="sm" 
+                          variant="outline"
+                          data-testid={`button-view-transaction-${transaction.id}`}
+                        >
+                          <Eye className="w-4 h-4" />
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent className="max-w-md">
+                        <DialogHeader>
+                          <DialogTitle>Transaction Details</DialogTitle>
+                        </DialogHeader>
+                        <div className="space-y-4">
+                          <div className="grid grid-cols-2 gap-4">
+                            <div>
+                              <label className="text-sm font-medium text-muted-foreground">Transaction ID</label>
+                              <p className="font-mono text-sm">{transaction.id}</p>
+                            </div>
+                            <div>
+                              <label className="text-sm font-medium text-muted-foreground">Reference</label>
+                              <p className="font-mono text-sm">{transaction.reference || 'N/A'}</p>
+                            </div>
+                          </div>
+                          
+                          <div className="grid grid-cols-2 gap-4">
+                            <div>
+                              <label className="text-sm font-medium text-muted-foreground">Type</label>
+                              <Badge className={typeColors[transaction.type]}>
+                                {transaction.type}
+                              </Badge>
+                            </div>
+                            <div>
+                              <label className="text-sm font-medium text-muted-foreground">Status</label>
+                              <Badge className={statusColors[transaction.status]}>
+                                {transaction.status}
+                              </Badge>
+                            </div>
+                          </div>
+                          
+                          <div className="grid grid-cols-2 gap-4">
+                            <div>
+                              <label className="text-sm font-medium text-muted-foreground">Amount</label>
+                              <p className="font-semibold">{formatCurrency(transaction.amount)}</p>
+                            </div>
+                            <div>
+                              <label className="text-sm font-medium text-muted-foreground">Commission</label>
+                              <p className="font-semibold">{formatCurrency(transaction.commission || '0')}</p>
+                            </div>
+                          </div>
+                          
+                          <div>
+                            <label className="text-sm font-medium text-muted-foreground">Payment Method</label>
+                            <div className="flex items-center space-x-2 mt-1">
+                              <PaymentIcon className="w-4 h-4 text-muted-foreground" />
+                              <span className="capitalize">{transaction.paymentMethod.replace('_', ' ')}</span>
+                              {transaction.mobileOperator && (
+                                <Badge variant="outline" className="text-xs">
+                                  {transaction.mobileOperator.replace('_', ' ')}
+                                </Badge>
+                              )}
+                            </div>
+                          </div>
+                          
+                          {transaction.customerPhone && (
+                            <div>
+                              <label className="text-sm font-medium text-muted-foreground">Customer Phone</label>
+                              <p className="font-mono text-sm">{transaction.customerPhone}</p>
+                            </div>
+                          )}
+                          
+                          {transaction.description && (
+                            <div>
+                              <label className="text-sm font-medium text-muted-foreground">Description</label>
+                              <p className="text-sm">{transaction.description}</p>
+                            </div>
+                          )}
+                          
+                          <div className="grid grid-cols-2 gap-4">
+                            <div>
+                              <label className="text-sm font-medium text-muted-foreground">Created</label>
+                              <p className="text-sm">{formatDate(transaction.createdAt)}</p>
+                            </div>
+                            {transaction.completedAt && (
+                              <div>
+                                <label className="text-sm font-medium text-muted-foreground">Completed</label>
+                                <p className="text-sm">{formatDate(transaction.completedAt)}</p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </DialogContent>
+                    </Dialog>
                     {transaction.reference && (
                       <Button 
                         size="sm" 
                         variant="outline"
+                        onClick={() => {
+                          // Copy reference to clipboard and show toast
+                          navigator.clipboard.writeText(transaction.reference!).then(() => {
+                            // You could add a toast notification here if you have a toast system
+                            console.log('Reference copied to clipboard:', transaction.reference);
+                          }).catch(() => {
+                            // Fallback for older browsers
+                            const textArea = document.createElement('textarea');
+                            textArea.value = transaction.reference!;
+                            document.body.appendChild(textArea);
+                            textArea.select();
+                            document.execCommand('copy');
+                            document.body.removeChild(textArea);
+                            console.log('Reference copied to clipboard (fallback):', transaction.reference);
+                          });
+                        }}
+                        title="Copy reference to clipboard"
                         data-testid={`button-external-transaction-${transaction.id}`}
                       >
-                        <ExternalLink className="w-4 h-4" />
+                        <Copy className="w-4 h-4" />
                       </Button>
                     )}
                   </div>

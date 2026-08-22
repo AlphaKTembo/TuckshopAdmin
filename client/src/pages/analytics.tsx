@@ -71,6 +71,58 @@ export default function Analytics() {
     }
   });
 
+  const { data: transactionTypes, isLoading: transactionTypesLoading } = useQuery({
+    queryKey: ['/api/analytics/transaction-types'],
+    queryFn: async () => {
+      const response = await fetch('/api/analytics/transaction-types', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+        }
+      });
+      if (!response.ok) return [];
+      return response.json();
+    }
+  });
+
+  const { data: paymentMethods, isLoading: paymentMethodsLoading } = useQuery({
+    queryKey: ['/api/analytics/payment-methods'],
+    queryFn: async () => {
+      const response = await fetch('/api/analytics/payment-methods', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+        }
+      });
+      if (!response.ok) return [];
+      return response.json();
+    }
+  });
+
+  const { data: loanStatusData, isLoading: loanStatusLoading } = useQuery({
+    queryKey: ['/api/analytics/loan-status'],
+    queryFn: async () => {
+      const response = await fetch('/api/analytics/loan-status', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+        }
+      });
+      if (!response.ok) return [];
+      return response.json();
+    }
+  });
+
+  const { data: growthData, isLoading: growthLoading } = useQuery({
+    queryKey: ['/api/analytics/growth-rate'],
+    queryFn: async () => {
+      const response = await fetch('/api/analytics/growth-rate', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+        }
+      });
+      if (!response.ok) return { growthRate: 0 };
+      return response.json();
+    }
+  });
+
   if (!user) {
     return <div>Loading...</div>;
   }
@@ -82,27 +134,18 @@ export default function Analytics() {
     transactions: item.transactions
   })) || [];
 
-  // Mock data for additional charts (in production, these would come from API)
-  const transactionTypeData = [
-    { name: 'Sales', value: 65, color: PIE_COLORS[0] },
-    { name: 'Airtime', value: 20, color: PIE_COLORS[1] },
-    { name: 'Data', value: 10, color: PIE_COLORS[2] },
-    { name: 'Mobile Money', value: 5, color: PIE_COLORS[3] }
-  ];
+  // Process real data for charts
+  const transactionTypeData = (transactionTypes || []).map((item: any, index: number) => ({
+    ...item,
+    color: PIE_COLORS[index % PIE_COLORS.length]
+  }));
 
-  const paymentMethodData = [
-    { name: 'Cash', value: 45, color: PIE_COLORS[0] },
-    { name: 'Mobile Money', value: 35, color: PIE_COLORS[1] },
-    { name: 'Card', value: 15, color: PIE_COLORS[2] },
-    { name: 'Credit', value: 5, color: PIE_COLORS[3] }
-  ];
+  const paymentMethodData = (paymentMethods || []).map((item: any, index: number) => ({
+    ...item,
+    color: PIE_COLORS[index % PIE_COLORS.length]
+  }));
 
-  const loanStatusData = [
-    { status: 'Pending', count: 12, amount: 25000 },
-    { status: 'Active', count: 45, amount: 120000 },
-    { status: 'Completed', count: 180, amount: 450000 },
-    { status: 'Defaulted', count: 8, amount: 15000 }
-  ];
+  const loanStatusChartData = loanStatusData || [];
 
   const topShopsData = topShops?.slice(0, 8).map((item: any) => ({
     name: item.shop.name.length > 15 ? item.shop.name.slice(0, 12) + '...' : item.shop.name,
@@ -177,7 +220,7 @@ export default function Analytics() {
                       <span className="text-sm font-medium text-muted-foreground">Growth Rate</span>
                     </div>
                     <p className="text-3xl font-bold text-primary" data-testid="analytics-growth-rate">
-                      +12.5%
+                      {growthLoading ? '...' : `${growthData?.growthRate >= 0 ? '+' : ''}${growthData?.growthRate || 0}%`}
                     </p>
                   </CardContent>
                 </Card>
@@ -257,26 +300,30 @@ export default function Analytics() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="h-[300px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={transactionTypeData}
-                        cx="50%"
-                        cy="50%"
-                        outerRadius={80}
-                        dataKey="value"
-                        label={({ name, value }) => `${name}: ${value}%`}
-                        labelLine={false}
-                      >
-                        {transactionTypeData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
+                {transactionTypesLoading ? (
+                  <Skeleton className="h-[300px] w-full" />
+                ) : (
+                  <div className="h-[300px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={transactionTypeData}
+                          cx="50%"
+                          cy="50%"
+                          outerRadius={80}
+                          dataKey="value"
+                          label={({ name, value }) => `${name}: ${value}%`}
+                          labelLine={false}
+                        >
+                          {transactionTypeData.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={entry.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-2 mt-4">
                   {transactionTypeData.map((item, index) => (
                     <div key={index} className="flex items-center text-sm">
@@ -351,50 +398,56 @@ export default function Analytics() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="h-[300px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={loanStatusData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                      <XAxis 
-                        dataKey="status" 
-                        stroke="hsl(var(--muted-foreground))"
-                        fontSize={12}
-                      />
-                      <YAxis 
-                        stroke="hsl(var(--muted-foreground))"
-                        fontSize={12}
-                        tickFormatter={(value) => `$${value / 1000}K`}
-                      />
-                      <Tooltip 
-                        formatter={(value: number, name: string) => [
-                          name === 'amount' ? `$${value.toLocaleString()}` : value,
-                          name === 'amount' ? 'Amount' : 'Count'
-                        ]}
-                        labelStyle={{ color: 'hsl(var(--foreground))' }}
-                        contentStyle={{
-                          backgroundColor: 'hsl(var(--card))',
-                          border: '1px solid hsl(var(--border))',
-                          borderRadius: '8px'
-                        }}
-                      />
-                      <Bar 
-                        dataKey="amount" 
-                        fill={COLORS.secondary}
-                        radius={[4, 4, 0, 0]}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="mt-4 space-y-2">
-                  {loanStatusData.map((item, index) => (
-                    <div key={index} className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">{item.status}:</span>
-                      <span className="font-semibold">
-                        {item.count} loans (${item.amount.toLocaleString()})
-                      </span>
+                {loanStatusLoading ? (
+                  <Skeleton className="h-[300px] w-full" />
+                ) : (
+                  <>
+                    <div className="h-[300px]">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={loanStatusChartData}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                          <XAxis 
+                            dataKey="status" 
+                            stroke="hsl(var(--muted-foreground))"
+                            fontSize={12}
+                          />
+                          <YAxis 
+                            stroke="hsl(var(--muted-foreground))"
+                            fontSize={12}
+                            tickFormatter={(value) => `$${value / 1000}K`}
+                          />
+                          <Tooltip 
+                            formatter={(value: number, name: string) => [
+                              name === 'amount' ? `$${value.toLocaleString()}` : value,
+                              name === 'amount' ? 'Amount' : 'Count'
+                            ]}
+                            labelStyle={{ color: 'hsl(var(--foreground))' }}
+                            contentStyle={{
+                              backgroundColor: 'hsl(var(--card))',
+                              border: '1px solid hsl(var(--border))',
+                              borderRadius: '8px'
+                            }}
+                          />
+                          <Bar 
+                            dataKey="amount" 
+                            fill={COLORS.secondary}
+                            radius={[4, 4, 0, 0]}
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
                     </div>
-                  ))}
-                </div>
+                    <div className="mt-4 space-y-2">
+                      {loanStatusChartData.map((item: any, index: number) => (
+                        <div key={index} className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">{item.status}:</span>
+                          <span className="font-semibold">
+                            {item.count} loans (${item.amount.toLocaleString()})
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
               </CardContent>
             </Card>
           </div>
@@ -408,43 +461,47 @@ export default function Analytics() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="h-[250px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={paymentMethodData}
-                        cx="50%"
-                        cy="50%"
-                        outerRadius={80}
-                        dataKey="value"
-                        label={({ name, value }) => `${value}%`}
-                      >
-                        {paymentMethodData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip formatter={(value) => [`${value}%`, 'Usage']} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="flex flex-col justify-center space-y-4">
-                  {paymentMethodData.map((item, index) => (
-                    <div key={index} className="flex items-center justify-between">
-                      <div className="flex items-center">
-                        <div 
-                          className="w-4 h-4 rounded mr-3" 
-                          style={{ backgroundColor: item.color }}
-                        />
-                        <span className="font-medium">{item.name}</span>
+              {paymentMethodsLoading ? (
+                <Skeleton className="h-[250px] w-full" />
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="h-[250px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={paymentMethodData}
+                          cx="50%"
+                          cy="50%"
+                          outerRadius={80}
+                          dataKey="value"
+                          label={({ name, value }) => `${value}%`}
+                        >
+                          {paymentMethodData.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={entry.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip formatter={(value) => [`${value}%`, 'Usage']} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="flex flex-col justify-center space-y-4">
+                    {paymentMethodData.map((item, index) => (
+                      <div key={index} className="flex items-center justify-between">
+                        <div className="flex items-center">
+                          <div 
+                            className="w-4 h-4 rounded mr-3" 
+                            style={{ backgroundColor: item.color }}
+                          />
+                          <span className="font-medium">{item.name}</span>
+                        </div>
+                        <span className="text-lg font-bold text-foreground">
+                          {item.value}%
+                        </span>
                       </div>
-                      <span className="text-lg font-bold text-foreground">
-                        {item.value}%
-                      </span>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </CardContent>
           </Card>
         </div>

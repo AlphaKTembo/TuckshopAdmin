@@ -101,8 +101,35 @@ export default function Transactions() {
   const failedTransactions = transactions.filter((t: Transaction) => t.status === 'failed').length;
 
   const handleExport = () => {
-    // TODO: Implement export functionality
-    console.log('Export transactions');
+    // Create CSV content
+    const headers = ['Date', 'Reference', 'Type', 'Amount', 'Commission', 'Payment Method', 'Mobile Operator', 'Customer Phone', 'Status', 'Description'];
+    
+    const csvContent = [
+      headers.join(','),
+      ...transactions.map((transaction: Transaction) => [
+        new Date(transaction.createdAt).toLocaleDateString(),
+        transaction.reference || transaction.id.slice(-8),
+        transaction.type,
+        transaction.amount,
+        transaction.commission || '0',
+        transaction.paymentMethod.replace('_', ' '),
+        transaction.mobileOperator || '',
+        transaction.customerPhone || '',
+        transaction.status,
+        transaction.description || ''
+      ].map(field => `"${field}"`).join(','))
+    ].join('\n');
+
+    // Create and download file
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.setAttribute('href', url);
+    link.setAttribute('download', `transactions-${new Date().toISOString().split('T')[0]}.csv`);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   return (

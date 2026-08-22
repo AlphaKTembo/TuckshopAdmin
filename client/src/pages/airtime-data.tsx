@@ -47,14 +47,15 @@ export default function AirtimeData() {
   const { data: stats, isLoading: statsLoading } = useQuery<AirtimeStats>({
     queryKey: ['/api/airtime/stats'],
     queryFn: async () => {
-      // Mock data for now since we don't have this endpoint yet
-      return {
-        totalAirtimeSales: "450.00",
-        totalDataSales: "285.50",
-        totalCommission: "73.55",
-        transactionCount: 24,
-        topOperator: "EcoCash"
-      };
+      const response = await fetch('/api/airtime/stats', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+        }
+      });
+      if (!response.ok) {
+        throw new Error('Failed to fetch airtime stats');
+      }
+      return response.json();
     }
   });
 
@@ -73,7 +74,7 @@ export default function AirtimeData() {
       customerPhone: string;
       mobileOperator: string;
     }) => {
-      return apiRequest('/api/transactions', 'POST', {
+      return apiRequest('POST', '/api/transactions', {
           ...data,
           paymentMethod: 'mobile_money',
           shopId: 'demo-shop-id', // This would come from context in real app

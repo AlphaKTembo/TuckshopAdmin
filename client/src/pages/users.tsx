@@ -72,13 +72,15 @@ export default function Users() {
   const { data: stats, isLoading: statsLoading } = useQuery<UserStats>({
     queryKey: ['/api/users/stats'],
     queryFn: async () => {
-      // Mock data for now since we don't have this endpoint yet
-      return {
-        totalUsers: 12,
-        activeUsers: 11,
-        adminUsers: 2,
-        shopOwners: 10
-      };
+      const response = await fetch('/api/users/stats', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+        }
+      });
+      if (!response.ok) {
+        throw new Error('Failed to fetch user stats');
+      }
+      return response.json();
     }
   });
 

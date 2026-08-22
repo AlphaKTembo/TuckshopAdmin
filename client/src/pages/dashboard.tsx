@@ -305,12 +305,13 @@ export default function Dashboard() {
                       <Clock className="w-4 h-4 text-accent" />
                     </div>
                     <div className="flex-1">
-                      <p className="font-medium text-foreground">12 Pending Loan Applications</p>
+                      <p className="font-medium text-foreground">{loansData?.loans?.filter((l: any) => l.status === 'pending')?.length || 0} Pending Loan Applications</p>
                       <p className="text-sm text-muted-foreground">Requires approval within 24 hours</p>
                       <Button
                         size="sm"
                         className="mt-2 bg-accent text-accent-foreground hover:bg-accent/90"
                         data-testid="button-review-applications"
+                        onClick={() => window.location.href = '/loans?status=pending'}
                       >
                         Review Applications
                       </Button>
@@ -324,13 +325,14 @@ export default function Dashboard() {
                       <CheckCircle className="w-4 h-4 text-secondary" />
                     </div>
                     <div className="flex-1">
-                      <p className="font-medium text-foreground">$45,200 Repaid Today</p>
-                      <p className="text-sm text-muted-foreground">23 successful auto-deductions</p>
+                      <p className="font-medium text-foreground">${loansData?.loans?.reduce((sum: number, loan: any) => sum + Number(loan.repaidAmount || 0), 0)?.toLocaleString() || '0'} Total Repaid</p>
+                      <p className="text-sm text-muted-foreground">{loansData?.loans?.filter((l: any) => l.status === 'repaying')?.length || 0} loans currently repaying</p>
                       <Button
                         size="sm"
                         variant="outline"
                         className="mt-2 bg-secondary text-secondary-foreground hover:bg-secondary/90"
                         data-testid="button-view-repayments"
+                        onClick={() => window.location.href = '/loans?status=repaying'}
                       >
                         View Details
                       </Button>
@@ -344,13 +346,14 @@ export default function Dashboard() {
                       <TriangleAlert className="w-4 h-4 text-destructive" />
                     </div>
                     <div className="flex-1">
-                      <p className="font-medium text-foreground">3 Overdue Loans</p>
+                      <p className="font-medium text-foreground">{loansData?.loans?.filter((l: any) => l.status === 'defaulted')?.length || 0} Overdue Loans</p>
                       <p className="text-sm text-muted-foreground">Require immediate attention</p>
                       <Button
                         size="sm"
                         variant="destructive"
                         className="mt-2"
                         data-testid="button-take-action"
+                        onClick={() => window.location.href = '/loans?status=defaulted'}
                       >
                         Take Action
                       </Button>

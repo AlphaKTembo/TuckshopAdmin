@@ -14,9 +14,7 @@ import {
   DollarSign,
   TrendingUp,
   ShoppingCart,
-  CreditCard,
   Calendar,
-  Target,
   AlertCircle,
   CheckCircle,
   Users,
@@ -211,8 +209,6 @@ export default function ShopDashboard() {
   });
 
 
-  const creditUtilization = metrics ? (parseFloat(metrics.creditUsed) / parseFloat(metrics.creditLimit)) * 100 : 0;
-  const targetProgress = metrics?.targetProgress || 0;
 
   const CHART_COLORS = ['#2563eb', '#059669', '#dc2626', '#7c3aed', '#ea580c'];
   const getGrowthColor = (value: number) => value >= 0 ? 'text-green-600' : 'text-red-600';
@@ -339,73 +335,6 @@ export default function ShopDashboard() {
             </Card>
           </div>
 
-          {/* Progress Cards */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Target className="w-5 h-5" />
-                  Monthly Target Progress
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  <div className="flex justify-between text-sm">
-                    <span>Target: {formatCurrency(metrics?.monthlyTarget || "0")}</span>
-                    <span>{targetProgress}%</span>
-                  </div>
-                  <Progress value={targetProgress} className="h-2" />
-                  <div className="text-sm text-muted-foreground">
-                    {targetProgress >= 100 ? (
-                      <div className="flex items-center gap-2 text-green-600">
-                        <CheckCircle className="w-4 h-4" />
-                        Target achieved! Great work!
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <Calendar className="w-4 h-4" />
-                        {Math.ceil((100 - targetProgress) / 3.33)} days remaining this month
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <CreditCard className="w-5 h-5" />
-                  Credit Utilization
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  <div className="flex justify-between text-sm">
-                    <span>Used: {formatCurrency(metrics?.creditUsed || "0")}</span>
-                    <span>{Math.round(creditUtilization)}%</span>
-                  </div>
-                  <Progress 
-                    value={creditUtilization} 
-                    className={`h-2 ${creditUtilization > 80 ? 'bg-red-100' : 'bg-gray-100'}`}
-                  />
-                  <div className="text-sm text-muted-foreground">
-                    {creditUtilization > 80 ? (
-                      <div className="flex items-center gap-2 text-orange-600">
-                        <AlertCircle className="w-4 h-4" />
-                        High utilization - consider payment
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2 text-green-600">
-                        <CheckCircle className="w-4 h-4" />
-                        Healthy credit usage
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
 
           <Tabs defaultValue="sales" className="space-y-6">
             <div className="overflow-x-auto">
@@ -674,7 +603,7 @@ export default function ShopDashboard() {
                       Record Cash Sale
                     </Button>
                     <Button className="w-full justify-start" variant="outline">
-                      <CreditCard className="w-4 h-4 mr-2" />
+                      <ShoppingCart className="w-4 h-4 mr-2" />
                       Process Mobile Payment
                     </Button>
                     <Button className="w-full justify-start" variant="outline">

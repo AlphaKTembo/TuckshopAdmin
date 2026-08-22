@@ -89,7 +89,7 @@ export function Sidebar() {
       return ['Dashboard', 'Transactions', 'Products', 'Loans'].includes(item.name);
     } else if (user?.role === 'admin') {
       // Admins focus on system oversight: shops management, user management, analytics, and settings
-      return ['Dashboard', 'Shops', 'Loans', 'Users', 'Analytics', 'Risk Cohorts', 'Settings'].includes(item.name);
+      return ['Dashboard', 'Shops', 'Loans', 'Users', 'Analytics', 'Risk Cohorts'].includes(item.name);
     } else if (user?.role === 'agent') {
       // Agents can manage shops and view analytics but not system settings
       return ['Dashboard', 'Shops', 'Loans', 'Users', 'Analytics'].includes(item.name);
@@ -150,7 +150,7 @@ export function Sidebar() {
               <Link key={item.name} href={item.href}>
                 <div
                   className={cn(
-                    "sidebar-item flex items-center space-x-3 px-3 py-2 rounded-md transition-colors cursor-pointer",
+                    "flex items-center space-x-3 px-3 py-2 rounded-md transition-colors cursor-pointer",
                     isActive
                       ? "active-sidebar-item"
                       : "text-muted-foreground hover:text-foreground"
@@ -180,7 +180,7 @@ export function Sidebar() {
                 }
               </p>
               <p className="text-xs text-muted-foreground" data-testid="user-role">
-                {user?.role === 'admin' ? 'System Administrator' : 
+                Logged in as {user?.role === 'admin' ? 'System Administrator' : 
                  user?.role === 'business_owner' || user?.role === 'shop_owner' ? 'Business Owner' :
                  user?.role === 'branch_manager' ? 'Branch Manager' :
                  user?.role === 'cashier' ? 'Cashier' : 'User'}

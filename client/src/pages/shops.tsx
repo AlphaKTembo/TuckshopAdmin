@@ -7,8 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { ShopForm } from "@/components/shops/shop-form";
 import { useToast } from "@/hooks/use-toast";
 import { 
   Store, 
@@ -16,7 +14,6 @@ import {
   Phone, 
   DollarSign, 
   Users,
-  Edit,
   Eye,
   AlertCircle,
   CheckCircle
@@ -57,8 +54,6 @@ export default function Shops() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [selectedShop, setSelectedShop] = useState<Shop | null>(null);
-  const [showCreateDialog, setShowCreateDialog] = useState(false);
-  const [showEditDialog, setShowEditDialog] = useState(false);
 
   const { data: shopsData, isLoading } = useQuery({
     queryKey: ['/api/shops'],
@@ -109,24 +104,7 @@ export default function Shops() {
     });
   };
 
-  const handleCreateSuccess = () => {
-    setShowCreateDialog(false);
-    queryClient.invalidateQueries({ queryKey: ['/api/shops'] });
-    toast({
-      title: "Success",
-      description: "Shop created successfully"
-    });
-  };
 
-  const handleEditSuccess = () => {
-    setShowEditDialog(false);
-    setSelectedShop(null);
-    queryClient.invalidateQueries({ queryKey: ['/api/shops'] });
-    toast({
-      title: "Success",
-      description: "Shop updated successfully"
-    });
-  };
 
   if (!user) {
     return <div>Loading...</div>;
@@ -142,11 +120,7 @@ export default function Shops() {
       <main className="flex-1 overflow-y-auto h-screen">
         <Header
           title="Shop Management"
-          description={`Manage ${totalShops} registered shops and their KYC status`}
-          actionButton={{
-            label: "Add New Shop",
-            onClick: () => setShowCreateDialog(true)
-          }}
+          description={`View and manage ${totalShops} registered shops and their KYC status`}
         />
         
         <div className="flex-1 overflow-y-auto p-6 max-h-[calc(100vh-4rem)] pb-16">
@@ -224,9 +198,6 @@ export default function Shops() {
                 <p className="text-muted-foreground text-center mb-4">
                   Get started by registering your first shop on the platform.
                 </p>
-                <Button onClick={() => setShowCreateDialog(true)} data-testid="button-create-first-shop">
-                  Add Your First Shop
-                </Button>
               </CardContent>
             </Card>
           ) : (
@@ -283,18 +254,6 @@ export default function Shops() {
                           <Eye className="w-4 h-4 mr-1" />
                           View
                         </Button>
-                        <Button 
-                          size="sm" 
-                          variant="outline"
-                          onClick={() => {
-                            setSelectedShop(shop);
-                            setShowEditDialog(true);
-                          }}
-                          data-testid={`button-edit-shop-${shop.id}`}
-                        >
-                          <Edit className="w-4 h-4 mr-1" />
-                          Edit
-                        </Button>
                         
                         {user.role === 'admin' && shop.status === 'pending_kyc' && (
                           <Button 
@@ -316,30 +275,7 @@ export default function Shops() {
         </div>
       </main>
 
-      {/* Create Shop Dialog */}
-      <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Register New Shop</DialogTitle>
-          </DialogHeader>
-          <ShopForm onSuccess={handleCreateSuccess} />
-        </DialogContent>
-      </Dialog>
 
-      {/* Edit Shop Dialog */}
-      <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Edit Shop</DialogTitle>
-          </DialogHeader>
-          {selectedShop && (
-            <ShopForm 
-              shop={selectedShop} 
-              onSuccess={handleEditSuccess} 
-            />
-          )}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

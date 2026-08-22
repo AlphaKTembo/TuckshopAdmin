@@ -79,31 +79,19 @@ export default function Settings() {
   const { data: settings, isLoading } = useQuery<SystemSettings>({
     queryKey: ['/api/settings'],
     queryFn: async () => {
-      // Mock data since we don't have this endpoint yet
-      return {
-        id: "1",
-        defaultCommissionRate: "2.50",
-        maxLoanAmount: "1000.00",
-        minLoanAmount: "50.00",
-        defaultInterestRate: "15.00",
-        maxLoanTerm: 90,
-        minLoanTerm: 7,
-        autoApprovalThreshold: "100.00",
-        enableNotifications: true,
-        enableSmsAlerts: true,
-        backupFrequency: "daily",
-        maintenanceMode: false,
-        systemName: "TuckShop Finance",
-        supportEmail: "support@tuckshop.com",
-        supportPhone: "+263123456789",
-        companyAddress: "123 Finance Street, Harare, Zimbabwe",
-      };
+      const response = await fetch('/api/settings', {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+        }
+      });
+      if (!response.ok) throw new Error('Failed to fetch settings');
+      return response.json();
     }
   });
 
   const updateSettingsMutation = useMutation({
     mutationFn: async (data: SystemSettingsFormData) => {
-      return apiRequest('/api/settings', 'PUT', data);
+      return apiRequest('PUT', '/api/settings', data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/settings'] });
@@ -123,7 +111,7 @@ export default function Settings() {
 
   const backupSystemMutation = useMutation({
     mutationFn: async () => {
-      return apiRequest('/api/admin/backup', 'POST');
+      return apiRequest('POST', '/api/admin/backup');
     },
     onSuccess: () => {
       toast({
