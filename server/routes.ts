@@ -1290,8 +1290,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       const shopId = shops[0].id;
 
-      const expenses = await storage.getShopExpenses(shopId);
-      res.json({ expenses });
+      // getShopExpenses already returns { expenses, total }; wrapping it
+      // again handed the page an object where it expected the array.
+      // The high limit keeps the page's own total honest, since it sums
+      // whatever rows it is given rather than reading `total`.
+      const { expenses, total } = await storage.getShopExpenses(shopId, 1, 10000);
+      res.json({ expenses, total });
     } catch (error) {
       console.error("Error fetching expenses:", error);
       res.status(500).json({ message: "Failed to fetch expenses" });
@@ -1747,7 +1751,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const shop = shops[0];
       const loans = await storage.getShopLoans(shop.id);
-      const activeLoan = loans.find(l => l.status === 'active');
+      // Money is out and not yet repaid. Matches how the loans pages
+      // decide a loan is outstanding.
+      const activeLoan = loans.find(l =>
+        ['disbursed', 'repaying'].includes(l.status)
+      );
 
       res.json(activeLoan || null);
     } catch (error) {
